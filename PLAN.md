@@ -2,7 +2,7 @@
 
 [README](README.md) · [中文版](PLAN_zh.md)
 
-Phases 1 and 2 passed the baseline and storage checks. Phases 3–7 are pending. Build and evaluate the engine before adding the browser interface. React, a research assistant scenario and the initial scoring rule are proposed design choices.
+Phases 1–3 passed the baseline, storage and write-gate checks. Phases 4–7 are pending. Build and evaluate the engine before adding the browser interface. React, a research assistant scenario and the initial scoring rule are proposed design choices.
 
 ## 1. Establish a reproducible baseline
 
@@ -25,9 +25,9 @@ Phases 1 and 2 passed the baseline and storage checks. Phases 3–7 are pending.
 
 ## 3. Gate writes and preserve changes
 
-- [ ] Search active notes with BM25 and raw-vector cosine similarity. Merge the ranked lists, deduplicate and pass the best 3–5 candidates, or all available if fewer, with the incoming chunk to one LLM call.
-- [ ] Validate structured output containing note fields, importance, operation, target IDs and reason. Reject targets outside the supplied candidates. On malformed JSON, log the failure and use ADD with the original text and deterministic fallback fields.
-- [ ] ADD creates a note, pieces and up to three bidirectional similarity links. NOOP skips chatter or duplicates. UPDATE creates a new note and atomically marks old notes `outdated`, records reasons and adds directed old-to-new edges.
+- [x] Search active notes with BM25 and raw-vector cosine similarity. Merge the ranked lists, deduplicate and pass the best 3–5 candidates, or all available if fewer, with the incoming chunk to one LLM call.
+- [x] Validate structured output containing note fields, importance, operation, target IDs and reason. Reject targets outside the supplied candidates. On malformed JSON, log the failure and use ADD with the original text and deterministic fallback fields.
+- [x] ADD creates a note, pieces and up to three bidirectional similarity links. NOOP skips chatter or duplicates. UPDATE creates a new note and atomically marks old notes `outdated`, records reasons and adds directed old-to-new edges.
 
 **Acceptance** — Test new facts, duplicates, chatter, successive corrections, malformed output and rollback. Include a note with two facts to measure loss of unrelated evidence when only one fact changes.
 

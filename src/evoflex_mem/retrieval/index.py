@@ -35,7 +35,9 @@ class BM25:
 
 
 class Index:
-    def __init__(self, notes, pieces):
+    def __init__(self, notes, pieces, revision=0):
+        self.revision = revision
+        self.raw = {n["id"]: n["raw"] for n in notes}
         self.ids = [n["id"] for n in notes]
         self.notes = BM25((n["id"], n["raw"]) for n in notes)
         self.pieces = BM25((p["id"], p["text"]) for p in pieces)
@@ -47,3 +49,12 @@ class Index:
             return []
         scores = self.vectors["raw_emb" if raw else "emb"] @ normalized(vector)
         return [(self.ids[i], float(scores[i])) for i in np.argsort(-scores, kind="stable")[:k]]
+
+    def candidates(self, query, vector, config):
+        """Fuse the top lexical and raw-vector matches by reciprocal rank."""
+        k = config.candidates
+        scores = Counter()
+        for matches in (self.notes.search(query, k), self.nearest(vector, k, raw=True)):
+            for rank, (key, _) in enumerate(matches, 1):
+                scores[key] += 1 / (config.rrf_k + rank)
+        return {key: self.raw[key] for key, _ in scores.most_common(k)}

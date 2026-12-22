@@ -1,5 +1,6 @@
 """SQLite owns the data. User revisions also detect commits from other processes."""
 from contextlib import contextmanager
+from hashlib import sha256
 import json
 from pathlib import Path
 import sqlite3
@@ -10,6 +11,10 @@ from uuid import uuid4
 from evoflex_mem.memory.records import Chunk, Turn
 from evoflex_mem.retrieval.index import Index
 from evoflex_mem.storage.schema import migrate
+
+
+class StaleDecision(RuntimeError):
+    """The user's memory changed while the writer was running. Retry the pending batch."""
 
 
 class Store:
@@ -50,8 +55,22 @@ class Store:
                 pieces = db.execute("SELECT p.id,p.text FROM pieces p JOIN notes n "
                                     "ON p.user=n.user AND p.note=n.id WHERE p.user=? "
                                     "AND n.status='active' ORDER BY p.rowid", (user,))
-                self._indexes[user] = revision, Index(notes, pieces)
+                self._indexes[user] = revision, Index(notes, pieces, revision)
             return self._indexes[user][1]
+
+    def candidates(self, user, query, vector, config):
+        index = self._index(user)
+        return index.revision, index.candidates(query, vector, config) if config.gating else {}
+
+    def edges(self, user, kind):
+        with self.connection() as db:
+            return [tuple(row) for row in db.execute(
+                "SELECT src,dst FROM edges WHERE user=? AND kind=? ORDER BY rowid", (user, kind))]
+
+    def decisions(self, user):
+        with self.connection() as db:
+            return [dict(row) for row in db.execute(
+                "SELECT id,session,operation,reason FROM batches WHERE user=? AND done=1 ORDER BY rowid", (user,))]
 
     def search(self, user, query, k=5, *, pieces=False):
         index = self._index(user)
@@ -138,6 +157,18 @@ class Store:
         with self.connection(True) as db:
             self._evict(db, user, session, 0)
 
+    @contextmanager
+    def writer_lock(self, user):
+        """Serialize inference per database/user without holding SQLite's write lock."""
+        import fcntl
+
+        directory = self.path.parent / ".writer-locks"
+        directory.mkdir(exist_ok=True)
+        key = sha256(json.dumps([self.path.name, user]).encode()).hexdigest()
+        with (directory / key).open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
+
     def pending(self, user):
         with self.connection() as db:
             db.execute("BEGIN")
@@ -153,7 +184,28 @@ class Store:
                    "(SELECT policy,key FROM dependencies WHERE user=? AND note=?)", (user, user, note))
         db.execute("UPDATE users SET revision=revision+1 WHERE user=?", (user,))
 
-    def save(self, user, batch, chunk, fields, emb, raw_emb, pieces, *, edit_version=None):
+    @staticmethod
+    def _claim(db, user, batch, session, revision, decision):
+        claimed = db.execute("UPDATE batches SET done=1,operation=?,reason=? "
+                             "WHERE user=? AND id=? AND session=? AND done=0",
+                             (decision.operation if decision else "ADD", decision.reason if decision else None,
+                              user, batch, session))
+        if not claimed.rowcount:
+            return False
+        if revision is not None:
+            current = db.execute("SELECT revision FROM users WHERE user=?", (user,)).fetchone()[0]
+            if current != revision:
+                raise StaleDecision("Memory changed during inference")
+        return True
+
+    def skip(self, user, batch, session, revision, decision):
+        if decision.operation != "NOOP":
+            raise ValueError("Only NOOP may skip storage")
+        with self.connection(True) as db:
+            self._claim(db, user, batch, session, revision, decision)
+
+    def save(self, user, batch, chunk, fields, emb, raw_emb, pieces, *, edit_version=None,
+             revision=None, decision=None, neighbors=()):
         """An idempotent consumer. A competing worker may already have committed the batch."""
         if emb.shape != raw_emb.shape:
             raise ValueError("Embedding dimensions differ")
@@ -163,9 +215,7 @@ class Store:
                     (user, batch, chunk.session)).fetchone():
                 raise ValueError("Note does not belong to this session")
             if edit_version is None:
-                claimed = db.execute("UPDATE batches SET done=1 WHERE user=? AND id=? AND session=? AND done=0",
-                                     (user, batch, chunk.session))
-                if not claimed.rowcount:
+                if not self._claim(db, user, batch, chunk.session, revision, decision):
                     return False
             dim = db.execute("SELECT dimension FROM users WHERE user=?", (user,)).fetchone()
             if not dim or dim[0] not in (None, len(emb)):
@@ -186,6 +236,18 @@ class Store:
             db.executemany("INSERT INTO pieces VALUES(?,?,?,?,?)",
                            [(user, f"{batch}:{i}", batch, source, text)
                             for i, (source, text) in enumerate(pieces)])
+            if decision:
+                for target in decision.targets:
+                    updated = db.execute(
+                        "UPDATE notes SET status='outdated', outdated_reason=?, version=version+1 "
+                        "WHERE user=? AND id=? AND status='active'", (decision.reason, user, target))
+                    if not updated.rowcount:
+                        raise StaleDecision("Target is no longer active")
+                    db.execute("INSERT INTO edges VALUES(?,?,?,'evolution')", (user, target, batch))
+                    self._invalidate(db, user, target)
+            for other in neighbors:
+                db.executemany("INSERT INTO edges VALUES(?,?,?,'similarity')",
+                               [(user, batch, other), (user, other, batch)])
             self._invalidate(db, user, batch)
         return True
 

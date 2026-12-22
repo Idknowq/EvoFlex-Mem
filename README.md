@@ -4,7 +4,7 @@
 
 EvoFlex-Mem is a graduation research project built on [FlexA-Mem](https://github.com/WujiangXu/Flex-Amem). It investigates whether an agent can track changing facts and recover the right evidence for each question within a 4,000-token prompt budget.
 
-**Status** — Baseline replay, storage and input adapters verified. Write gating, adaptive retrieval, main experiments and the web prototype are pending. No performance gains have been established.
+**Status** — Baseline replay, storage, ingestion, write gating and soft updates verified. Decay, adaptive retrieval, main experiments and the web prototype are pending. No performance gains have been established.
 
 ## From FlexA-Mem to EvoFlex-Mem
 
@@ -178,7 +178,7 @@ A hit requires at least one annotated turn verbatim in the prompt. This can miss
 
 ## Phase 2 · Storage and input adapters
 
-[MemoryEngine](src/evoflex_mem/engine.py) saves a versioned [MemoryConfig](src/evoflex_mem/config.py) snapshot per run directory. Use a new directory when settings change. The engine accepts a writer callback. This check reuses Phase 1 notes until write gating is implemented in Phase 3.
+[MemoryEngine](src/evoflex_mem/engine.py) saves a versioned [MemoryConfig](src/evoflex_mem/config.py) snapshot per run directory. Use a new directory when settings change. The engine accepts a writer callback. The storage check imports Phase 1 notes directly, bypassing the gate.
 
 - **Online** — `append` retains recent messages within a token budget. `switch` flushes the previous session and `flush` triggers an explicit write. SQLite queues batches before calling the writer and encoder. Use `drain` to retry interrupted batches. User, session and source turn IDs prevent duplicate notes.
 - **Offline** — The [LoCoMo adapter](src/evoflex_mem/memory/offline.py) reuses upstream segmentation and preserves source turn IDs and session timestamps without a recent window. Metadata vectors use the upstream encoder. Raw vectors use mean pooling over MiniLM windows followed by L2 normalization.
@@ -192,6 +192,23 @@ PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
 ```
 
 On `conv-26`, the check verified 19 notes, 419 source turns and both 384-dimensional embeddings. Reimport after restart added zero notes and preserved search results. Outputs are under `artifacts/phase2/`.
+
+## Phase 3 · Write gating and soft updates
+
+Pass `complete(messages)` to `MemoryEngine` to enable the [write gate](src/evoflex_mem/memory/gate.py). It combines BM25 and raw-text cosine rankings over the user's active notes using RRF. One model call receives the incoming chunk and up to 3–5 candidates and extracts a note, importance and operation. Set `gating=False` to force additions or disable only `soft_updates` to retain duplicate filtering while treating updates as additions.
+
+- `ADD` stores a note and pieces and links up to three active neighbors bidirectionally by metadata-vector similarity.
+- `UPDATE` accepts only supplied targets. The replacement, old statuses, evolution edges and cache invalidations commit together.
+- `NOOP` completes the batch with a decision record and no long-term note. Malformed JSON or invalid targets trigger a logged fallback to `ADD`. Transport failures and concurrent edits leave the batch pending for `drain(user)`.
+
+Run in the Phase 1 environment on macOS or Linux with POSIX file locks. This script makes paid API calls and writes results and a ledger under `artifacts/phase3/<run_id>/`.
+
+```bash
+install -m 600 ../.env .env
+.venv/bin/python scripts/phase3.py
+```
+
+In the first synthetic run, DeepSeek Flash returned the expected operations on all six inputs and selected both correct update targets. The run also confirmed a limitation of note-level updates. The first note contained a home city and a violin hobby. Updating the city preserved the hobby in the original text but removed it from active piece search. This small test checks behavior only.
 
 ## Following the project
 

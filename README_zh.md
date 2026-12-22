@@ -6,7 +6,7 @@
 
 本毕业设计基于 [FlexA-Mem](https://github.com/WujiangXu/Flex-Amem)，研究智能体能否在 4,000 Token 的提示词预算内，跟踪事实变化，并根据问题选择合适的检索方式，找回回答所需的证据。
 
-**项目状态**　已通过基线回放、存储和输入适配测试。写入门控、自适应检索、主实验和 Web 原型待实施。
+**项目状态**　已验证基线回放、存储、输入适配、写入门控和冲突软更新。动态遗忘、自适应检索、主实验和 Web 原型待实施。
 
 ## 从 FlexA-Mem 到 EvoFlex-Mem
 
@@ -180,7 +180,7 @@ HF_HUB_OFFLINE=1 .venv/bin/python scripts/phase1.py --replay
 
 ## Phase 2 · 存储与输入适配
 
-[MemoryEngine](src/evoflex_mem/engine.py) 为每个运行目录保存带版本的 [MemoryConfig](src/evoflex_mem/config.py) 快照。配置不一致时需使用新的运行目录。引擎接收外部提供的笔记生成函数。当前验证复用第一阶段的笔记，第三阶段再接入写入门控。
+[MemoryEngine](src/evoflex_mem/engine.py) 为每个运行目录保存带版本的 [MemoryConfig](src/evoflex_mem/config.py) 快照。配置不一致时需使用新的运行目录。引擎接收外部提供的笔记生成函数。存储测试直接导入第一阶段的笔记，跳过门控。
 
 - **在线对话**　`append` 按 Token 预算保留近期消息，`switch` 写出旧会话的剩余内容，`flush` 可显式触发写出。SQLite 先持久化待处理批次，再调用生成函数和编码器。中断后可调用 `drain` 重试。用户、会话和来源轮次 ID 共同标识消息，重复提交不会新增笔记。
 - **离线回放**　[LoCoMo 适配器](src/evoflex_mem/memory/offline.py) 复用上游分段逻辑，保留原始轮次 ID 和会话时间，跳过近期窗口。摘要向量沿用原版编码方式，原文按 MiniLM 输入长度分块，对向量取均值并做 L2 归一化。
@@ -194,6 +194,23 @@ PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
 ```
 
 在 `conv-26` 上验证了 19 条笔记、419 个来源轮次和两组 384 维向量。重启后重复导入新增 0 条笔记，检索结果一致。运行产物位于 `artifacts/phase2/`。
+
+## Phase 3 · 写入门控和冲突软更新
+
+向 `MemoryEngine` 传入 `complete(messages)` 启用[写入门控](src/evoflex_mem/memory/gate.py)。引擎按用户筛选活跃笔记，使用 RRF 合并 BM25 和原文向量余弦排名，将最多 3～5 条候选与新对话块一起交给模型。单次请求完成笔记提取、重要度评分和操作决策。设置 `gating=False` 强制新增，单独设置 `soft_updates=False` 保留去重并将更新改为新增。
+
+- `ADD` 新建笔记和片段，按摘要向量相似度与最多三条活跃笔记建立双向连接。
+- `UPDATE` 只允许替代候选集内的笔记。新笔记、旧版本状态、演化边和缓存失效在同一事务内提交。
+- `NOOP` 记录决策并完成批次，不生成长期笔记。无效 JSON 或越界目标会触发警告并回退到 `ADD`。网络错误或并发修改会保留待处理批次，之后可调用 `drain(user)` 重试。
+
+在第一阶段环境中执行以下命令。门控使用 POSIX 文件锁，支持 macOS 和 Linux。脚本会调用付费 API，结果与调用账本保存在 `artifacts/phase3/<run_id>/`。
+
+```bash
+install -m 600 ../.env .env
+.venv/bin/python scripts/phase3.py
+```
+
+首次合成测试中，DeepSeek Flash 对 6 条输入均给出了预期操作，两次住址变更也都指向正确的旧笔记。测试同时确认了笔记级更新的局限。首条笔记同时包含住址与小提琴爱好，更新住址后，爱好仍保存在原文中，但活跃片段检索无法找回它。该小样本仅验证流程。
 
 ## 如何查看项目进度
 

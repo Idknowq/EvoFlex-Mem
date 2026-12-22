@@ -52,6 +52,10 @@ CREATE TABLE dependencies (
     FOREIGN KEY(user,note) REFERENCES notes ON DELETE CASCADE
 );
 CREATE INDEX affected ON dependencies(user,note);
+""", """
+ALTER TABLE batches ADD COLUMN operation TEXT CHECK(operation IN ('ADD','UPDATE','NOOP'));
+ALTER TABLE batches ADD COLUMN reason TEXT;
+UPDATE batches SET operation='ADD' WHERE done=1;
 """]
 
 

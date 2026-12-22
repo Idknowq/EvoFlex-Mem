@@ -32,7 +32,7 @@ class Chunk:
 
 
 class Fields(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    model_config = ConfigDict(frozen=True, extra="forbid", str_strip_whitespace=True)
     short: str = Field(min_length=1)
     keywords: tuple[str, ...] = ()
     tags: tuple[str, ...] = ()

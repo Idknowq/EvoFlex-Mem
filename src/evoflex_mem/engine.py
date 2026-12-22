@@ -6,12 +6,17 @@ import tiktoken
 
 from evoflex_mem.config import MemoryConfig
 from evoflex_mem.llm.vectors import metadata_vector, raw_vector
+from evoflex_mem.memory.gate import decide
 from evoflex_mem.memory.records import Chunk, Fields, Turn, normalized
 from evoflex_mem.storage.store import Store
 
 
 class MemoryEngine:
-    def __init__(self, run_dir, *, writer, encode=None, encode_raw=None, config=MemoryConfig(), database=None):
+    def __init__(self, run_dir, *, writer=None, complete=None, encode=None, encode_raw=None,
+                 config=MemoryConfig(), database=None):
+        if (writer is None) == (complete is None):
+            raise ValueError("Supply either a precomputed writer or a gate completion function")
+        self.complete = complete
         directory = Path(run_dir)
         config.snapshot(directory)
         self.config = config
@@ -44,10 +49,27 @@ class MemoryEngine:
         return self.drain(user)
 
     def drain(self, user):
+        if self.complete is None:
+            return self._drain(user)
+        with self.store.writer_lock(user):
+            return self._drain(user)
+
+    def _drain(self, user):
         written = []
         for batch, chunk in list(self.store.pending(user)):
-            fields = self.writer(chunk)
-            if self._save(user, batch, chunk, fields):
+            if self.writer is not None:
+                # Phase 2 imports already-extracted notes without model calls.
+                if self._save(user, batch, chunk, self.writer(chunk)):
+                    written.append(batch)
+                continue
+            raw_emb = normalized(self.encode_raw(chunk.raw))
+            revision, candidates = self.store.candidates(user, chunk.raw, raw_emb, self.config)
+            decision = decide(self.complete, chunk, candidates, self.config)
+            if decision.operation == "NOOP":
+                self.store.skip(user, batch, chunk.session, revision, decision)
+                continue
+            if self._save(user, batch, chunk, decision.note, raw_emb=raw_emb,
+                          revision=revision, decision=decision):
                 written.append(batch)
         return written
 
@@ -55,12 +77,20 @@ class MemoryEngine:
         """Explicit edits change the note and pieces but preserve original messages."""
         return self._save(user, note, chunk, fields, version)
 
-    def _save(self, user, batch, chunk, fields, version=None):
+    def _save(self, user, batch, chunk, fields, version=None, *, raw_emb=None,
+              revision=None, decision=None):
         if not chunk.turns:
             raise ValueError("Empty note")
         pieces = [(t.source_id, p) for t in chunk.turns for p in self._split(t.line)]
-        return self.store.save(user, batch, chunk, fields, normalized(self.encode(fields.metadata)),
-                               normalized(self.encode_raw(chunk.raw)), pieces, edit_version=version)
+        emb = normalized(self.encode(fields.metadata))
+        if raw_emb is None:
+            raw_emb = normalized(self.encode_raw(chunk.raw))
+        neighbors = []
+        if decision:
+            matches = self.store.nearest(user, emb, 3 + len(decision.targets), raw=False)
+            neighbors = [key for key, _ in matches if key not in decision.targets][:3]
+        return self.store.save(user, batch, chunk, fields, emb, raw_emb, pieces, edit_version=version,
+                               revision=revision, decision=decision, neighbors=neighbors)
 
     def _split(self, line):
         # Split within a turn at Unicode boundaries, preferring whitespace.
