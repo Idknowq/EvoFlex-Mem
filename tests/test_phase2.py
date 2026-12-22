@@ -44,7 +44,7 @@ class Phase2Test(unittest.TestCase):
             MemoryConfig().snapshot(self.path)
         with self.store.connection() as db:
             self.assertEqual(db.execute("PRAGMA journal_mode").fetchone()[0], "wal")
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
 
     def test_eviction_switch_restart_and_retries(self):
         self.assertFalse(self.engine.append("u", "s", self.a))

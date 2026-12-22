@@ -4,7 +4,7 @@
 
 EvoFlex-Mem is a graduation research project built on [FlexA-Mem](https://github.com/WujiangXu/Flex-Amem). It investigates whether an agent can track changing facts and recover the right evidence for each question within a 4,000-token prompt budget.
 
-**Status** — Baseline replay, storage, ingestion, write gating and soft updates verified. Decay, adaptive retrieval, main experiments and the web prototype are pending. No performance gains have been established.
+**Status** — Baseline replay, storage, ingestion, write gating, soft updates, decay and timeline caching verified. Adaptive retrieval, main experiments and the web prototype are pending. No performance gains have been established.
 
 ## From FlexA-Mem to EvoFlex-Mem
 
@@ -209,6 +209,23 @@ install -m 600 ../.env .env
 ```
 
 In the first synthetic run, DeepSeek Flash returned the expected operations on all six inputs and selected both correct update targets. The run also confirmed a limitation of note-level updates. The first note contained a home city and a violin hobby. Updating the city preserved the hobby in the original text but removed it from active piece search. This small test checks behavior only.
+
+## Phase 4 · Decay and timeline caching
+
+The [activity scorer](src/evoflex_mem/memory/lifecycle.py) uses the half-life formula above. Run `engine.maintain(user)` explicitly or let maintenance run before write-gate retrieval and timeline construction. Only active notes strictly below the threshold are archived. Raw text and outdated versions remain available.
+
+- **Access accounting** — Pass only note IDs whose details reached the final prompt to `store.record_details(user, answer_id, note_ids)`. Repeated delivery of the same answer counts once. Candidate search and timeline inclusion never increment counters automatically.
+- **Timeline** — `engine.timeline(user, allowance)` shows active notes by default. Set `history=True` to include outdated versions. Chronological groups contain up to four records. Empty slots stabilize group boundaries after removal. Cached summaries track all leaf versions. Supply `merge=flex_merge(llm)` and a distinct `merge_namespace` for the [upstream merge prompt](src/evoflex_mem/render/timeline.py). The offline default takes the first 32 tokens per child for cache testing. Summary quality remains untested.
+- **Evaluation isolation** — `independent_question()` creates a temporary database copy per question. The offline check anchors time at the last session, interprets timezone-free dates as UTC and uses a conservative 365-day half-life with a 0.05 archive threshold.
+
+After the Phase 2 import, run the offline checks.
+
+```bash
+PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python scripts/phase4.py
+```
+
+On `conv-26`, all 19 notes stayed active at days 0, 7 and 30. With a 1,000-token timeline allowance, the cold build merged four groups and the warm build reused all four. Marking one note outdated rebuilt one group and reused three. The result matched a clean rebuild. Separate synthetic tests use a seven-day half-life to exercise archiving and threshold equality. See `artifacts/phase4/summary.json`.
 
 ## Following the project
 

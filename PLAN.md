@@ -2,7 +2,7 @@
 
 [README](README.md) · [中文版](PLAN_zh.md)
 
-Phases 1–3 passed the baseline, storage and write-gate checks. Phases 4–7 are pending. Build and evaluate the engine before adding the browser interface. React, a research assistant scenario and the initial scoring rule are proposed design choices.
+Phases 1–4 passed baseline, storage, write-gate, decay and timeline checks. Phases 5–7 are pending. Build and evaluate the engine before adding the browser interface. React, a research assistant scenario and the initial scoring rule are proposed design choices.
 
 ## 1. Establish a reproducible baseline
 
@@ -33,12 +33,12 @@ Phases 1–3 passed the baseline, storage and write-gate checks. Phases 4–7 ar
 
 ## 4. Implement decay and timeline maintenance
 
-- [ ] Start with the score below. Use days since last access or creation, a configurable half-life and a simulated clock. Count each note once per answer when its detail is actually shown. Exclude mere candidates and routine timeline inclusion.
+- [x] Start with the score below. Use days since last access or creation, a configurable half-life and a simulated clock. Count each note once per answer when its detail is actually shown. Exclude mere candidates and routine timeline inclusion.
 
 `activity = (importance / 5) × (1 + log1p(access_count)) × 2^(-elapsed_days / half_life_days)`
 
-- [ ] Archive active notes below threshold without deleting text. Keep outdated notes distinct for history queries. Use conservative decay on LoCoMo and a fixed evaluation clock. Reset mutable access state between independent questions.
-- [ ] Build the default timeline from active records in time order. Merge older groups of up to four under budget pressure. Track source IDs, versions and visibility policy for each cached merge. Invalidate affected ancestors on status changes, edits or deletion and recompute on demand.
+- [x] Archive active notes below threshold without deleting text. Keep outdated notes distinct for history queries. Use conservative decay on LoCoMo and a fixed evaluation clock. Reset mutable access state between independent questions.
+- [x] Build the default timeline from active records in time order. Merge older groups of up to four under budget pressure. Track source IDs, versions and visibility policy for each cached merge. Invalidate affected ancestors on status changes, edits or deletion and recompute on demand.
 
 **Acceptance** — Advance time by 7 and 30 days. Check score ordering, archive boundaries and equality between incremental and clean timeline builds with fixed model responses.
 

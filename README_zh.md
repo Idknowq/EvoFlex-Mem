@@ -6,7 +6,7 @@
 
 本毕业设计基于 [FlexA-Mem](https://github.com/WujiangXu/Flex-Amem)，研究智能体能否在 4,000 Token 的提示词预算内，跟踪事实变化，并根据问题选择合适的检索方式，找回回答所需的证据。
 
-**项目状态**　已验证基线回放、存储、输入适配、写入门控和冲突软更新。动态遗忘、自适应检索、主实验和 Web 原型待实施。
+**项目状态**　已验证基线回放、存储、输入适配、写入门控、冲突软更新、动态遗忘和时间线缓存。自适应检索、主实验和 Web 原型待实施。
 
 ## 从 FlexA-Mem 到 EvoFlex-Mem
 
@@ -211,6 +211,23 @@ install -m 600 ../.env .env
 ```
 
 首次合成测试中，DeepSeek Flash 对 6 条输入均给出了预期操作，两次住址变更也都指向正确的旧笔记。测试同时确认了笔记级更新的局限。首条笔记同时包含住址与小提琴爱好，更新住址后，爱好仍保存在原文中，但活跃片段检索无法找回它。该小样本仅验证流程。
+
+## Phase 4 · 动态遗忘与时间线缓存
+
+[活跃度计算](src/evoflex_mem/memory/lifecycle.py) 使用上文的半衰期公式。调用 `engine.maintain(user)`，或在门控召回、构建时间线前执行维护。仅当活跃度严格低于阈值时归档活跃笔记。原文和过时版本保留。
+
+- **访问计数**　调用方将最终提示词中实际展示细节的笔记 ID 传给 `store.record_details(user, answer_id, note_ids)`。同一回答重复提交不会重复计数。候选召回和时间线摘要不会自动增加访问次数。
+- **时间线**　`engine.timeline(user, allowance)` 默认只显示活跃笔记，`history=True` 额外包含过时版本。按时间顺序每组最多合并四条，保留删除或失效记录的位置以稳定分组。缓存跟踪所有底层笔记版本。配置 `merge=flex_merge(llm)` 和独立的 `merge_namespace` 可使用[上游合并提示词](src/evoflex_mem/render/timeline.py)。默认离线规则截取各子记录前 32 个 Token，适合验证缓存，摘要质量需另测。
+- **评测隔离**　`independent_question()` 为每道题创建临时数据库副本。离线检查用最后一个会话的时间作为基准，无时区的日期按 UTC 解释。LoCoMo 测试设半衰期 365 天、归档阈值 0.05。
+
+先完成第二阶段的数据导入，再运行以下离线检查。
+
+```bash
+PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python scripts/phase4.py
+```
+
+在 `conv-26` 上，第 0、7、30 天均保留 19 条活跃笔记。时间线预算为 1,000 Token，首次构建合并 4 组，重复构建全部命中缓存。模拟一条笔记过时后，仅重算 1 组，复用 3 组，输出与完整重建一致。另用 7 天半衰期的合成测试覆盖实际归档和阈值边界。汇总见 `artifacts/phase4/summary.json`。
 
 ## 如何查看项目进度
 

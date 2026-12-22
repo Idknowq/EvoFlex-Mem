@@ -8,6 +8,7 @@ from threading import RLock
 import time
 from uuid import uuid4
 
+from evoflex_mem.memory.lifecycle import activity
 from evoflex_mem.memory.records import Chunk, Turn
 from evoflex_mem.retrieval.index import Index
 from evoflex_mem.storage.schema import migrate
@@ -18,7 +19,9 @@ class StaleDecision(RuntimeError):
 
 
 class Store:
-    def __init__(self, path):
+    def __init__(self, path, *, clock=time.time, source_time=None):
+        self.clock = clock
+        self.source_time = source_time
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._indexes = {}
@@ -193,7 +196,7 @@ class Store:
         if not claimed.rowcount:
             return False
         if revision is not None:
-            current = db.execute("SELECT revision FROM users WHERE user=?", (user,)).fetchone()[0]
+            current = Store._revision(db, user)
             if current != revision:
                 raise StaleDecision("Memory changed during inference")
         return True
@@ -224,8 +227,10 @@ class Store:
             values = (chunk.raw, fields.short, json.dumps(fields.keywords), json.dumps(fields.tags),
                       fields.desc, emb.tobytes(), raw_emb.tobytes(), fields.importance)
             if edit_version is None:
+                created = self.source_time(chunk.timestamp) if self.source_time and chunk.timestamp else self.clock()
+                db.execute("UPDATE batches SET event_time=? WHERE user=? AND id=?", (created, user, batch))
                 db.execute("INSERT INTO notes(raw,short,keywords,tags,desc,emb,raw_emb,importance,user,id,created_at)"
-                           " VALUES(?,?,?,?,?,?,?,?,?,?,?)", (*values, user, batch, time.time()))
+                           " VALUES(?,?,?,?,?,?,?,?,?,?,?)", (*values, user, batch, created))
             else:
                 updated = db.execute("UPDATE notes SET raw=?,short=?,keywords=?,tags=?,desc=?,emb=?,raw_emb=?,"
                                      "importance=?,version=version+1 WHERE user=? AND id=? AND version=?",
@@ -281,3 +286,55 @@ class Store:
             row = db.execute("SELECT summary FROM timeline WHERE user=? AND policy=? AND key=?",
                              (user, policy, key)).fetchone()
             return row[0] if row else None
+
+    def record_details(self, user, answer, note_ids):
+        """Call only with final, displayed details. Repeated delivery is idempotent."""
+        if not answer:
+            raise ValueError("A stable answer ID is required")
+        counted = []
+        with self.connection(True) as db:
+            now = self.clock()
+            for note in dict.fromkeys(note_ids):
+                event = db.execute(
+                    "INSERT OR IGNORE INTO detail_access SELECT user,?,id FROM notes "
+                    "WHERE user=? AND id=? AND status!='archived'", (answer, user, note))
+                if event.rowcount:
+                    db.execute("UPDATE notes SET access_count=access_count+1,last_access_time=? "
+                               "WHERE user=? AND id=?", (now, user, note))
+                    counted.append(note)
+        return counted
+
+    def maintain(self, user, config):
+        """Score and archive in the same transaction as dependency invalidation."""
+        if not config.decay:
+            return []
+        with self.connection(True) as db:
+            now = self.clock()
+            rows = db.execute("SELECT id,importance,access_count,last_access_time,created_at "
+                              "FROM notes WHERE user=? AND status='active' ORDER BY rowid", (user,))
+            expired = [r["id"] for r in rows if activity(r, now, config.half_life_days) < config.archive_threshold]
+            for note in expired:
+                db.execute("UPDATE notes SET status='archived',version=version+1 WHERE user=? AND id=?",
+                           (user, note))
+                self._invalidate(db, user, note)
+        return expired
+
+    def timeline_slots(self, user):
+        # Retain positions of removed notes so later groups keep their cache keys.
+        with self.connection() as db:
+            db.execute("BEGIN")
+            revision = self._revision(db, user)
+            return revision, db.execute(
+                "SELECT n.id,n.short,n.version,n.status,n.created_at,s.stamp "
+                "FROM batches b JOIN sessions s USING(user,session) LEFT JOIN notes n USING(user,id) "
+                "WHERE b.user=? AND b.operation IN ('ADD','UPDATE') ORDER BY b.event_time,b.rowid", (user,)).fetchall()
+
+    @staticmethod
+    def _revision(db, user):
+        row = db.execute("SELECT revision FROM users WHERE user=?", (user,)).fetchone()
+        return row[0] if row else 0
+
+    def check_revision(self, user, revision):
+        with self.connection() as db:
+            if self._revision(db, user) != revision:
+                raise StaleDecision("Memory changed while rendering the timeline")

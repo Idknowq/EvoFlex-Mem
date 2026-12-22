@@ -1,6 +1,11 @@
 """Durable online and offline ingestion. The writer and encoder are injectable."""
 import os
+import sqlite3
+import time
+from contextlib import contextmanager
+from copy import copy
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import tiktoken
 
@@ -8,19 +13,25 @@ from evoflex_mem.config import MemoryConfig
 from evoflex_mem.llm.vectors import metadata_vector, raw_vector
 from evoflex_mem.memory.gate import decide
 from evoflex_mem.memory.records import Chunk, Fields, Turn, normalized
+from evoflex_mem.render.timeline import render
 from evoflex_mem.storage.store import Store
 
 
 class MemoryEngine:
     def __init__(self, run_dir, *, writer=None, complete=None, encode=None, encode_raw=None,
-                 config=MemoryConfig(), database=None):
+                 config=MemoryConfig(), database=None, clock=time.time, source_time=None,
+                 merge=None, merge_namespace=None):
         if (writer is None) == (complete is None):
             raise ValueError("Supply either a precomputed writer or a gate completion function")
         self.complete = complete
         directory = Path(run_dir)
         config.snapshot(directory)
         self.config = config
-        self.store = Store(database or directory / "memory.sqlite")
+        self.store = Store(database or directory / "memory.sqlite", clock=clock, source_time=source_time)
+        if merge is not None and not merge_namespace:
+            raise ValueError("Specify a model/prompt version for timeline caching")
+        self.merge = merge or self._summarize
+        self.merge_namespace = merge_namespace or "extractive-v1"
         self.encode = encode or metadata_vector
         self.encode_raw = encode_raw or encode or raw_vector
         self.writer = writer
@@ -62,6 +73,7 @@ class MemoryEngine:
                 if self._save(user, batch, chunk, self.writer(chunk)):
                     written.append(batch)
                 continue
+            self.maintain(user)
             raw_emb = normalized(self.encode_raw(chunk.raw))
             revision, candidates = self.store.candidates(user, chunk.raw, raw_emb, self.config)
             decision = decide(self.complete, chunk, candidates, self.config)
@@ -107,3 +119,31 @@ class MemoryEngine:
             line = line[cut:]
         if line:
             yield line
+
+    def _summarize(self, records):
+        # Offline fallback. Keep a prefix of each child when no LLM merger is configured.
+        return " | ".join(self.tokenizer.decode(self.tokenizer.encode_ordinary(line)[:32], errors="ignore")
+                          for line in records.split("\n\n"))
+
+    def maintain(self, user):
+        return self.store.maintain(user, self.config)
+
+    def timeline(self, user, allowance, *, history=False, cache=True):
+        self.maintain(user)
+        return render(self.store, user, allowance, self.tokenizer, self.merge, self.merge_namespace,
+                      history=history, cache=cache)
+
+    @contextmanager
+    def independent_question(self, *, clock=None):
+        """Run one evaluation question on a private backup, including the access log."""
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "question.sqlite"
+            with self.store.connection() as source:
+                target = sqlite3.connect(path)
+                try:
+                    source.backup(target)
+                finally:
+                    target.close()
+            question = copy(self)
+            question.store = Store(path, clock=clock or copy(self.store.clock), source_time=self.store.source_time)
+            yield question

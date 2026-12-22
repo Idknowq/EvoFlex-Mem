@@ -56,6 +56,14 @@ CREATE INDEX affected ON dependencies(user,note);
 ALTER TABLE batches ADD COLUMN operation TEXT CHECK(operation IN ('ADD','UPDATE','NOOP'));
 ALTER TABLE batches ADD COLUMN reason TEXT;
 UPDATE batches SET operation='ADD' WHERE done=1;
+""", """
+ALTER TABLE batches ADD COLUMN event_time REAL;
+UPDATE batches SET event_time=(SELECT created_at FROM notes WHERE notes.user=batches.user AND notes.id=batches.id);
+CREATE TABLE detail_access (
+    user TEXT, answer TEXT, note TEXT,
+    PRIMARY KEY(user,answer,note),
+    FOREIGN KEY(user,note) REFERENCES notes ON DELETE CASCADE
+);
 """]
 
 
