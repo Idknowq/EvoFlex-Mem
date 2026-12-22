@@ -2,7 +2,7 @@
 
 [README](README.md) · [中文版](PLAN_zh.md)
 
-Phase 1 passed the paired replay check. Phases 2–7 are pending. Build and evaluate the engine before adding the browser interface. React, a research assistant scenario and the initial scoring rule are proposed design choices.
+Phases 1 and 2 passed the baseline and storage checks. Phases 3–7 are pending. Build and evaluate the engine before adding the browser interface. React, a research assistant scenario and the initial scoring rule are proposed design choices.
 
 ## 1. Establish a reproducible baseline
 
@@ -15,11 +15,11 @@ Phase 1 passed the paired replay check. Phases 2–7 are pending. Build and eval
 
 ## 2. Build storage and input adapters
 
-- [ ] Define a validated `MemoryConfig` for gating, updates, decay, routing, forced modes, fusion, thresholds, window size and prompt budget. Save a versioned snapshot with every run.
-- [ ] Create SQLite migrations in WAL mode for users, sessions, messages, notes, pieces, edges and timeline dependencies. Scope every lookup, index and cache key by user. Preserve source turn IDs for evaluation.
-- [ ] Retain raw text, record, keywords, tags, description and the original metadata embedding. Store a second vector from raw text. Split long inputs to fit the encoder and pool chunk vectors. Add `importance` (1–5), `access_count`, `last_access_time`, `status` and `outdated_reason`.
-- [ ] Online, retain recent user and assistant messages verbatim. Flush evicted chunks and remaining messages on session switch, using source IDs to prevent duplicate writes. Offline, segment by session and user turns as upstream does, without a recent window.
-- [ ] Treat SQLite as authoritative. Rebuild vector and BM25 indexes at startup. After committed changes, refresh affected entries and invalidate stale caches before serving reads.
+- [x] Define a validated `MemoryConfig` for gating, updates, decay, routing, forced modes, fusion, thresholds, window size and prompt budget. Save a versioned snapshot with every run.
+- [x] Create SQLite migrations in WAL mode for users, sessions, messages, notes, pieces, edges and timeline dependencies. Scope every lookup, index and cache key by user. Preserve source turn IDs for evaluation.
+- [x] Retain raw text, record, keywords, tags, description and the original metadata embedding. Store a second vector from raw text. Split long inputs to fit the encoder and pool chunk vectors. Add `importance` (1–5), `access_count`, `last_access_time`, `status` and `outdated_reason`.
+- [x] Online, retain recent user and assistant messages verbatim. Flush evicted chunks and remaining messages on session switch, using source IDs to prevent duplicate writes. Offline, segment by session and user turns as upstream does, without a recent window.
+- [x] Treat SQLite as authoritative. Rebuild vector and BM25 indexes at startup. After committed changes, refresh affected entries and invalidate stale caches before serving reads.
 
 **Acceptance** — Test restarts, repeated flushes, concurrent writes and two users with identical query text. No duplicate notes or cross-user results.
 

@@ -4,7 +4,7 @@
 
 EvoFlex-Mem is a graduation research project built on [FlexA-Mem](https://github.com/WujiangXu/Flex-Amem). It investigates whether an agent can track changing facts and recover the right evidence for each question within a 4,000-token prompt budget.
 
-**Status** — Phase 1 baseline replay verified. The adaptive engine, main experiments and web prototype are planned. No performance gains have been established.
+**Status** — Baseline replay, storage and input adapters verified. Write gating, adaptive retrieval, main experiments and the web prototype are pending. No performance gains have been established.
 
 ## From FlexA-Mem to EvoFlex-Mem
 
@@ -121,7 +121,7 @@ The planned comparison uses DeepSeek Flash and the upstream token counter and co
 
 ## Repository layout
 
-The package scaffold and baseline runner are in place. The tree describes intended module responsibilities. The adaptive engine and web services are still pending.
+Baseline evaluation, storage and input adapters are in place. The tree describes intended module responsibilities. The adaptive engine and web services are still pending.
 
 ```text
 EvoFlex-Mem/
@@ -175,6 +175,23 @@ With a populated cache, run only the last two commands. Replay rebuilds notes vi
 | Piece | 7/8 | 0.636 | 5/8 | 3,781.6 |
 
 A hit requires at least one annotated turn verbatim in the prompt. This can miss other valid evidence. For `conv-26_q1`, the annotation points to D1:12, while Piece retrieved D1:14, which gives the relative date explicitly. Eight development questions verify the pipeline but cannot establish a general performance advantage.
+
+## Phase 2 · Storage and input adapters
+
+[MemoryEngine](src/evoflex_mem/engine.py) saves a versioned [MemoryConfig](src/evoflex_mem/config.py) snapshot per run directory. Use a new directory when settings change. The engine accepts a writer callback. This check reuses Phase 1 notes until write gating is implemented in Phase 3.
+
+- **Online** — `append` retains recent messages within a token budget. `switch` flushes the previous session and `flush` triggers an explicit write. SQLite queues batches before calling the writer and encoder. Use `drain` to retry interrupted batches. User, session and source turn IDs prevent duplicate notes.
+- **Offline** — The [LoCoMo adapter](src/evoflex_mem/memory/offline.py) reuses upstream segmentation and preserves source turn IDs and session timestamps without a recent window. Metadata vectors use the upstream encoder. Raw vectors use mean pooling over MiniLM windows followed by L2 normalization.
+- **Indexes and caches** — The [SQLite store](src/evoflex_mem/storage/store.py) uses WAL. Startup rebuilds active indexes per user. After a commit, the next search checks the revision and rebuilds the affected user's vector and BM25 indexes. Timeline cache entries track the user, visibility policy and source note versions. Editing or deleting notes preserves the original chat messages.
+
+Run in the Phase 1 environment with the tokenizer cached. The second command also needs the Phase 1 build, LoCoMo and local MiniLM weights. Neither check needs a paid API call.
+
+```bash
+PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python scripts/phase2.py
+```
+
+On `conv-26`, the check verified 19 notes, 419 source turns and both 384-dimensional embeddings. Reimport after restart added zero notes and preserved search results. Outputs are under `artifacts/phase2/`.
 
 ## Following the project
 

@@ -6,7 +6,7 @@
 
 本毕业设计基于 [FlexA-Mem](https://github.com/WujiangXu/Flex-Amem)，研究智能体能否在 4,000 Token 的提示词预算内，跟踪事实变化，并根据问题选择合适的检索方式，找回回答所需的证据。
 
-**项目状态**　已完成第一阶段基线复现与缓存回放验证。自适应引擎、主实验和 Web 原型待实施。
+**项目状态**　已通过基线回放、存储和输入适配测试。写入门控、自适应检索、主实验和 Web 原型待实施。
 
 ## 从 FlexA-Mem 到 EvoFlex-Mem
 
@@ -123,7 +123,7 @@ $$
 
 ## 项目目录
 
-目前已建立 Python 包骨架和基线评测脚本。下图标注各模块的预期职责，自适应记忆引擎和 Web 服务尚未实现。
+目前已实现基线评测、持久化存储与输入适配。下图标注各模块的预期职责，自适应记忆引擎和 Web 服务尚未实现。
 
 ```text
 EvoFlex-Mem/
@@ -177,6 +177,23 @@ HF_HUB_OFFLINE=1 .venv/bin/python scripts/phase1.py --replay
 | Piece | 7/8 | 0.636 | 5/8 | 3,781.6 |
 
 命中要求至少一条标注轮次的原文进入提示词。该指标会漏计其他有效证据。例如 `conv-26_q1` 标注的是 D1:12，但 Piece 找回的 D1:14 才明确给出了相对时间。8 道开发集样题仅用于验证流程，无法据此判断哪种模式总体更优。
+
+## Phase 2 · 存储与输入适配
+
+[MemoryEngine](src/evoflex_mem/engine.py) 为每个运行目录保存带版本的 [MemoryConfig](src/evoflex_mem/config.py) 快照。配置不一致时需使用新的运行目录。引擎接收外部提供的笔记生成函数。当前验证复用第一阶段的笔记，第三阶段再接入写入门控。
+
+- **在线对话**　`append` 按 Token 预算保留近期消息，`switch` 写出旧会话的剩余内容，`flush` 可显式触发写出。SQLite 先持久化待处理批次，再调用生成函数和编码器。中断后可调用 `drain` 重试。用户、会话和来源轮次 ID 共同标识消息，重复提交不会新增笔记。
+- **离线回放**　[LoCoMo 适配器](src/evoflex_mem/memory/offline.py) 复用上游分段逻辑，保留原始轮次 ID 和会话时间，跳过近期窗口。摘要向量沿用原版编码方式，原文按 MiniLM 输入长度分块，对向量取均值并做 L2 归一化。
+- **索引与缓存**　[SQLite 存储层](src/evoflex_mem/storage/store.py) 启用 WAL。启动时重建各用户的活跃笔记索引。变更提交后，下一次检索按版本号重建受影响用户的向量和 BM25 索引。时间线缓存按用户、策略和来源笔记版本隔离。编辑或删除笔记保留原始消息，删除笔记不等同于清除聊天记录。
+
+在第一阶段环境中执行下列命令。单元测试需要本地分词表，第二条命令还需要第一阶段的笔记缓存、LoCoMo 和本地 MiniLM 模型，无需调用付费 API。
+
+```bash
+PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python scripts/phase2.py
+```
+
+在 `conv-26` 上验证了 19 条笔记、419 个来源轮次和两组 384 维向量。重启后重复导入新增 0 条笔记，检索结果一致。运行产物位于 `artifacts/phase2/`。
 
 ## 如何查看项目进度
 
