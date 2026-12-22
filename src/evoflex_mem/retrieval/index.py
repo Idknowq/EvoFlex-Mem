@@ -40,7 +40,9 @@ class Index:
         self.raw = {n["id"]: n["raw"] for n in notes}
         self.ids = [n["id"] for n in notes]
         self.notes = BM25((n["id"], n["raw"]) for n in notes)
-        self.pieces = BM25((p["id"], p["text"]) for p in pieces)
+        self.info = {n["id"]: (n["session"], n["stamp"], n["status"]) for n in notes}
+        self.passages = {p["id"]: dict(p) for p in pieces}
+        self.pieces = BM25((key, p["text"]) for key, p in self.passages.items())
         self.vectors = {field: np.array([np.frombuffer(n[field], np.float32) for n in notes])
                         for field in ("raw_emb", "emb")}
 

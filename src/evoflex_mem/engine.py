@@ -14,13 +14,15 @@ from evoflex_mem.llm.vectors import metadata_vector, raw_vector
 from evoflex_mem.memory.gate import decide
 from evoflex_mem.memory.records import Chunk, Fields, Turn, normalized
 from evoflex_mem.render.timeline import render
+from evoflex_mem.retrieval.pipeline import retrieve
 from evoflex_mem.storage.store import Store
 
 
 class MemoryEngine:
     def __init__(self, run_dir, *, writer=None, complete=None, encode=None, encode_raw=None,
                  config=MemoryConfig(), database=None, clock=time.time, source_time=None,
-                 merge=None, merge_namespace=None):
+                 merge=None, merge_namespace=None, router=None):
+        self.router = router
         if (writer is None) == (complete is None):
             raise ValueError("Supply either a precomputed writer or a gate completion function")
         self.complete = complete
@@ -124,6 +126,10 @@ class MemoryEngine:
         # Offline fallback. Keep a prefix of each child when no LLM merger is configured.
         return " | ".join(self.tokenizer.decode(self.tokenizer.encode_ordinary(line)[:32], errors="ignore")
                           for line in records.split("\n\n"))
+
+    def retrieve(self, user, query, *, session=None, answer_id=None, allowance=None, prompt=None):
+        return retrieve(self, user, query, session=session, answer_id=answer_id,
+                        allowance=allowance, prompt=prompt)
 
     def maintain(self, user):
         return self.store.maintain(user, self.config)

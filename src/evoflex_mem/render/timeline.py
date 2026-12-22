@@ -20,7 +20,7 @@ class Block:
     versions: dict[str, int]
 
 
-def render(store, user, allowance, tokenizer, merge, namespace, *, history=False, cache=True):
+def render(store, user, allowance, tokenizer, merge, namespace, *, history=False, cache=True, include=None):
     if allowance < 0:
         raise ValueError("Negative timeline allowance")
     if not allowance:
@@ -30,7 +30,7 @@ def render(store, user, allowance, tokenizer, merge, namespace, *, history=False
     blocks = []
     revision, slots = store.timeline_slots(user)
     for row in slots:
-        if row["status"] not in visible:
+        if row["status"] not in visible or (include is not None and row["id"] not in include):
             blocks.append(None)
             continue
         stamp = row["stamp"] or datetime.fromtimestamp(row["created_at"], timezone.utc).isoformat()

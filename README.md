@@ -4,7 +4,7 @@
 
 EvoFlex-Mem is a graduation research project built on [FlexA-Mem](https://github.com/WujiangXu/Flex-Amem). It investigates whether an agent can track changing facts and recover the right evidence for each question within a 4,000-token prompt budget.
 
-**Status** — Baseline replay, storage, ingestion, write gating, soft updates, decay and timeline caching verified. Adaptive retrieval, main experiments and the web prototype are pending. No performance gains have been established.
+**Status** — Baseline replay, storage, ingestion, write gating, soft updates, decay and timeline caching verified. Query-adaptive retrieval passed development checks. Main experiments and the web prototype are pending. No performance gains have been established.
 
 ## From FlexA-Mem to EvoFlex-Mem
 
@@ -72,7 +72,7 @@ Each cached timeline summary tracks its source note IDs, versions and visibility
 
 ## Query-adaptive retrieval
 
-Phase 5 will use **DeepSeek Flash** for intent classification. In automatic mode, one LLM call precedes retrieval. Online, the classifier receives the query and recent turns to resolve follow-ups. Offline LoCoMo evaluation supplies only the question text. The model returns a JSON object with an `intent` label and a brief `reason`.
+Phase 5 uses **DeepSeek Flash** for intent classification. In automatic mode, one LLM call precedes retrieval. Online, the classifier receives the query and recent turns to resolve follow-ups. Offline LoCoMo evaluation supplies only the question text. The model returns a JSON object with an `intent` label and a brief `reason`.
 
 The engine validates the label and executes the corresponding workflow below. All paths are scoped to the current user and exclude archived notes by default. Only historical queries can access relevant outdated versions.
 
@@ -125,7 +125,7 @@ The planned comparison uses DeepSeek Flash and the upstream token counter and co
 
 ## Repository layout
 
-Baseline evaluation, storage and input adapters are in place. The tree describes intended module responsibilities. The adaptive engine and web services are still pending.
+Baseline evaluation, storage and input adapters are in place. The tree describes intended module responsibilities. The engine supports adaptive retrieval. Web services are pending.
 
 ```text
 EvoFlex-Mem/
@@ -230,6 +230,22 @@ PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
 ```
 
 On `conv-26`, all 19 notes stayed active at days 0, 7 and 30. With a 1,000-token timeline allowance, the cold build merged four groups and the warm build reused all four. Marking one note outdated rebuilt one group and reused three. The result matched a clean rebuild. Separate synthetic tests use a seven-day half-life to exercise archiving and threshold equality. See `artifacts/phase4/summary.json`.
+
+## Phase 5 · Intent classification and evidence fusion
+
+The [classifier](src/evoflex_mem/retrieval/router.py) uses a dedicated [DeepSeek Flash role](configs/phase5.yaml). Call `engine.retrieve(user, query, session=..., answer_id=...)` to obtain the route, final prompt, selected pieces and scores, timeline sources, evolution edges and token counts. Supplying an answer ID records access only for rendered details. Offline evaluation omits the session and uses the upstream reader template and remaining allowance.
+
+Complete Phases 1 and 2 first. The live script calls the paid classifier API. The offline sweep reuses the saved decisions. Replace `<run_id>` with the printed directory name.
+
+```bash
+install -m 600 ../.env .env
+.venv/bin/python scripts/phase5.py
+.venv/bin/python scripts/phase5.py --sweep "artifacts/phase5/<run_id>"
+```
+
+The first run classified all [12 labeled English and Chinese cases](configs/intent_cases.json) correctly across five intents and ambiguous follow-ups, with no fallbacks. Separately, on eight development questions from `conv-26`, six used Piece and two used fusion. Five retrieved at least one annotated turn verbatim. Classification added 1,486 input and 210 output tokens for those eight queries and averaged 0.885 seconds. The largest reader prompt used 3,798 tokens under the 3,800-token cap.
+
+This check restored Phase 1 similarity links and used the deterministic Phase 4 summarizer. It built prompts without generating or judging answers. See [the threshold comparison](FINDINGS.md#f-002--收紧检索阈值可能漏掉排名靠后的证据).
 
 ## Following the project
 

@@ -1,0 +1,10 @@
+roles:
+  router:
+    model: deepseek-flash
+    temperature: 0
+    max_tokens: 512
+    timeout: 20
+retrieval:
+  min_cosine: 0.25
+  min_bm25: 1.0
+  half_life_days: 365.0

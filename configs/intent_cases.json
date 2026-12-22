@@ -1,0 +1,14 @@
+[
+  ["chitchat", "Thanks, that's all for today!", []],
+  ["chitchat", "早上好！", []],
+  ["current_state", "What is my current mailing address?", []],
+  ["current_state", "那现在呢？", ["我之前住在哪个城市？"]],
+  ["history", "Where did I live before moving to Beijing?", []],
+  ["history", "我的研究方向先后经历了哪些变化？", []],
+  ["exact_fact", "What was the train number on my moving day?", []],
+  ["exact_fact", "叫什么名字？", ["我上周领养了一只小狗。"]],
+  ["multi_hop", "Which project fits both my coding experience and my research interests?", []],
+  ["multi_hop", "综合我的课表和通勤时间，哪天适合安排组会？", []],
+  ["multi_hop", "What about the other one?", []],
+  ["history", "And what was it before that?", ["My preferred language is Python now."]]
+]

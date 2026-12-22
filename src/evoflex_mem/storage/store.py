@@ -45,21 +45,32 @@ class Store:
         finally:
             db.close()  # uncommitted writes roll back on errors
 
-    def _index(self, user):
+    def _index(self, user, *, history=False):
         with self._lock, self.connection() as db:
             db.execute("BEGIN")
             row = db.execute("SELECT revision FROM users WHERE user=?", (user,)).fetchone()
             if not row:
                 return Index([], [])
             revision = row[0]
-            if user not in self._indexes or self._indexes[user][0] != revision:
-                notes = db.execute("SELECT id,raw,emb,raw_emb FROM notes WHERE user=? AND status='active' "
-                                   "ORDER BY rowid", (user,)).fetchall()
-                pieces = db.execute("SELECT p.id,p.text FROM pieces p JOIN notes n "
-                                    "ON p.user=n.user AND p.note=n.id WHERE p.user=? "
-                                    "AND n.status='active' ORDER BY p.rowid", (user,))
-                self._indexes[user] = revision, Index(notes, pieces, revision)
-            return self._indexes[user][1]
+            cached = self._indexes.get(user)
+            if not history and cached and cached[0] == revision:
+                return cached[1]
+            # Historical queries use a separate view and never replace the active index.
+            status = "n.status!='archived'" if history else "n.status='active'"
+            notes = db.execute(
+                "SELECT n.id,n.raw,n.emb,n.raw_emb,n.status,b.session,s.stamp FROM notes n "
+                "JOIN batches b USING(user,id) JOIN sessions s USING(user,session) "
+                f"WHERE n.user=? AND {status} ORDER BY b.event_time,b.rowid", (user,)).fetchall()
+            pieces = db.execute(
+                "SELECT p.id,p.note,p.source_id,p.text FROM pieces p JOIN notes n "
+                f"ON p.user=n.user AND p.note=n.id WHERE p.user=? AND {status} ORDER BY p.rowid", (user,))
+            index = Index(notes, pieces, revision)
+            if not history:
+                self._indexes[user] = revision, index
+            return index
+
+    def retrieval_index(self, user, *, history=False):
+        return self._index(user, history=history)
 
     def candidates(self, user, query, vector, config):
         index = self._index(user)

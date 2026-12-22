@@ -2,7 +2,7 @@
 
 [README](README.md) · [中文版](PLAN_zh.md)
 
-Phases 1–4 passed baseline, storage, write-gate, decay and timeline checks. Phases 5–7 are pending. Build and evaluate the engine before adding the browser interface. React, a research assistant scenario and the initial scoring rule are proposed design choices.
+Phases 1–5 passed development checks, including DeepSeek Flash intent classification and evidence fusion. Phases 6–7 are pending. Build and evaluate the engine before adding the browser interface. React, a research assistant scenario and the initial scoring rule are proposed design choices.
 
 ## 1. Establish a reproducible baseline
 
@@ -44,12 +44,12 @@ Phases 1–4 passed baseline, storage, write-gate, decay and timeline checks. Ph
 
 ## 5. Route questions and combine evidence
 
-- [ ] Configure a separate LLM classifier role, initially using DeepSeek Flash. In automatic mode, call it once before retrieval with the query and recent turns online or the question alone offline. Exclude dataset categories, gold answers and annotated evidence.
-- [ ] Validate the JSON fields `intent` and a brief `reason`. Map `chitchat` to skip, `current_state` to the active timeline, `history` to the timeline with relevant outdated versions and evolution edges, `exact_fact` to Piece Recovery and `multi_hop` to Unit + Piece Fusion. Use fusion for unresolved ambiguity. Enforce user isolation and status filters in the engine. Exclude archived notes by default.
-- [ ] On timeout, invalid JSON or an unknown label, fall back to active-only Piece Recovery. Bypass classification when routing is disabled or a mode is forced. Log model, prompt version, predicted intent, reason, executed route and fallback cause. Track routing tokens and latency separately in the ledger and include them in end-to-end totals.
-- [ ] For precise facts, rank original pieces by BM25. For multi-hop or unresolved ambiguous queries, rank notes by metadata-vector similarity, expand one graph hop and rank their pieces by parent rank with local BM25 tie-breaking. Apply visibility rules throughout.
-- [ ] Fuse this piece list with global BM25 by stable piece ID. Use RRF score `sum(1 / (k + rank))` over lists containing the piece, with ranks starting at 1. Tune relevance cutoffs on underlying retrieval scores, since ranks alone cannot detect uniformly poor matches.
-- [ ] Deduplicate overlapping source spans. Use the adapter's allowance once, accounting for fixed prompt, recent window and safety margin. Pack the timeline and eligible evidence, then recount the final prompt. Record selected IDs, scores and token use.
+- [x] Configure a separate LLM classifier role, initially using DeepSeek Flash. In automatic mode, call it once before retrieval with the query and recent turns online or the question alone offline. Exclude dataset categories, gold answers and annotated evidence.
+- [x] Validate the JSON fields `intent` and a brief `reason`. Map `chitchat` to skip, `current_state` to the active timeline, `history` to the timeline with relevant outdated versions and evolution edges, `exact_fact` to Piece Recovery and `multi_hop` to Unit + Piece Fusion. Use fusion for unresolved ambiguity. Enforce user isolation and status filters in the engine. Exclude archived notes by default.
+- [x] On timeout, invalid JSON or an unknown label, fall back to active-only Piece Recovery. Bypass classification when routing is disabled or a mode is forced. Log model, prompt version, predicted intent, reason, executed route and fallback cause. Track routing tokens and latency separately in the ledger and include them in end-to-end totals.
+- [x] For precise facts, rank original pieces by BM25. For multi-hop or unresolved ambiguous queries, rank notes by metadata-vector similarity, expand one graph hop and rank their pieces by parent rank with local BM25 tie-breaking. Apply visibility rules throughout.
+- [x] Fuse this piece list with global BM25 by stable piece ID. Use RRF score `sum(1 / (k + rank))` over lists containing the piece, with ranks starting at 1. Tune relevance cutoffs on underlying retrieval scores, since ranks alone cannot detect uniformly poor matches.
+- [x] Deduplicate overlapping source spans. Use the adapter's allowance once, accounting for fixed prompt, recent window and safety margin. Pack the timeline and eligible evidence, then recount the final prompt. Record selected IDs, scores and token use.
 
 **Acceptance** — Measure classification accuracy and fallback rate on labeled queries covering all five intents and ambiguous follow-ups. Test malformed responses, timeouts, forced-mode bypass, conflicting versions, duplicate passages, no relevant results and near-full prompts. No stale facts in current-state evidence or prompt overflows.
 
