@@ -6,7 +6,7 @@
 
 本毕业设计基于 [FlexA-Mem](https://github.com/WujiangXu/Flex-Amem)，研究智能体能否在 4,000 Token 的提示词预算内，跟踪事实变化，并根据问题选择合适的检索方式，找回回答所需的证据。
 
-**项目状态**　目前处于设计阶段。下述引擎、实验和 Web 原型均为计划内容，实际效果有待实验验证。
+**项目状态**　已完成第一阶段基线复现与缓存回放验证。自适应引擎、主实验和 Web 原型待实施。
 
 ## 从 FlexA-Mem 到 EvoFlex-Mem
 
@@ -123,7 +123,7 @@ $$
 
 ## 项目目录
 
-目前已建立 Python 包骨架和导入测试。下图标注各模块的预期职责，记忆引擎、实验脚本和 Web 服务尚未实现。
+目前已建立 Python 包骨架和基线评测脚本。下图标注各模块的预期职责，自适应记忆引擎和 Web 服务尚未实现。
 
 ```text
 EvoFlex-Mem/
@@ -150,8 +150,36 @@ EvoFlex-Mem/
 └── PLAN_zh.md            # 中文实施计划
 ```
 
+## Phase 1 · LoCoMo 基线复现
+
+在项目根目录运行下列命令。使用 Python 3.12 和 [锁定的依赖](requirements-phase1.lock)。上游仓库应位于相邻目录 `../Flex-Amem`，版本为 `37ba0ce2b4d14f6746e819b6a2d728ad74c364f2`。默认数据路径为 `../AgenticMemory/data/locomo10.json`，也可以用 `LOCOMO_DATA` 指向[同一版本的数据文件](https://huggingface.co/datasets/KimmoZZZ/locomo/resolve/6e504a8184822c3b2bc1669d8cc8e05a2cfd0cb8/locomo10.json)。
+
+首次运行会调用付费 API。下方命令假设上级目录的 `.env` 已配置 `BASE_URL` 和 `DEEPSEEK_API_KEY`，复制时会覆盖项目本地的 `.env`。
+
+```bash
+uv venv --python 3.12
+uv pip sync requirements-phase1.lock
+install -m 600 ../.env .env
+.venv/bin/python scripts/phase1.py
+HF_HUB_OFFLINE=1 .venv/bin/python scripts/phase1.py --replay
+.venv/bin/python scripts/summarize_phase1.py
+```
+
+[评测脚本](scripts/phase1.py) 使用 [DeepSeek Flash 配置](configs/phase1.yaml)，写入时使用 JSON 对象模式。两种模式共享 `conv-26` 的完整记忆，各评测类别 1～4 的前两题。沿用上游加载器排除对抗题（类别 5）。4,000 Token 预算按上游 `o200k_base` 计数，预留 5% 后，完整输入上限为 3,800 Token。
+
+已有缓存时只需执行最后两行。回放通过 [MemoryMethod 适配器](src/evoflex_mem/baseline.py) 从缓存重建笔记，逐题核对原文证据 ID、提示词、Token 数、回答和判分。结果保存在 `artifacts/phase1/`，其中 `summary.md` 为汇总，`results.json` 为逐题记录，`ledger.jsonl` 为调用账本。开始独立实验前先移走整个运行目录。
+
+### 首次运行结果
+
+| 恢复模式 | 判对题数 | 平均 F1 | 标注原文命中 | 平均输入 Token |
+| --- | ---: | ---: | ---: | ---: |
+| Unit | 6/8 | 0.466 | 5/8 | 3,586.9 |
+| Piece | 7/8 | 0.636 | 5/8 | 3,781.6 |
+
+命中要求至少一条标注轮次的原文进入提示词。该指标会漏计其他有效证据。例如 `conv-26_q1` 标注的是 D1:12，但 Piece 找回的 D1:14 才明确给出了相对时间。8 道开发集样题仅用于验证流程，无法据此判断哪种模式总体更优。
+
 ## 如何查看项目进度
 
-[中文实施计划](PLAN_zh.md) 按七个阶段列出任务与验收条件。首个里程碑是在相同的 LoCoMo 样例上复现两种恢复模式，核对证据编号和 Token 用量。
+[中文实施计划](PLAN_zh.md) 按七个阶段列出任务与验收条件。第一阶段已在相同的 LoCoMo 样例上复现两种恢复模式，回放时证据编号和 Token 用量均与首次运行一致。
 
 运行原版基线可参考 [FlexA-Mem 安装说明](https://github.com/WujiangXu/Flex-Amem/blob/37ba0ce/docs/setup.md) 和 [复现实验指南](https://github.com/WujiangXu/Flex-Amem/blob/37ba0ce/docs/reproduce.md)。

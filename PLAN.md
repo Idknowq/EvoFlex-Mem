@@ -2,14 +2,14 @@
 
 [README](README.md) · [中文版](PLAN_zh.md)
 
-All milestones are pending. Build and evaluate the engine before adding the browser interface. React, a research assistant scenario and the initial scoring rule are proposed design choices.
+Phase 1 passed the paired replay check. Phases 2–7 are pending. Build and evaluate the engine before adding the browser interface. React, a research assistant scenario and the initial scoring rule are proposed design choices.
 
 ## 1. Establish a reproducible baseline
 
-- [ ] Pin [FlexA-Mem](https://github.com/WujiangXu/Flex-Amem/tree/37ba0ce) at `37ba0ce`. Keep the upstream checkout unchanged. Create a Python 3.11+ package under `src/evoflex_mem/` with `configs/`, `tests/` and `scripts/`. Lock dependencies and record the full revision.
-- [ ] Ignore local secrets, databases and run outputs before using an API. For each API run, copy the base URL and key from the workspace `.env` to the executing project's local `.env`. Keep credentials out of logs, examples and commits.
-- [ ] Trace upstream `interface.py`, `methods/flow.py`, `memory/`, `render/` and `scripts/run_locomo.py`. Wrap the new method behind `MemoryMethod.write(units)` and `render(query, allowance, ref_allowance)`. Reuse token counting and the cost ledger.
-- [ ] Run both upstream recovery modes on a small sample from conversation 1. Save question IDs, evidence IDs, prompts, predictions, token counts, timings and configuration in a run directory.
+- [x] Pin [FlexA-Mem](https://github.com/WujiangXu/Flex-Amem/tree/37ba0ce) at `37ba0ce`. Keep the upstream checkout unchanged. Create a Python 3.11+ package under `src/evoflex_mem/` with `configs/`, `tests/` and `scripts/`. Lock dependencies and record the full revision.
+- [x] Ignore local secrets, databases and run outputs before using an API. For each API run, copy the base URL and key from the workspace `.env` to the executing project's local `.env`. Keep credentials out of logs, examples and commits.
+- [x] Trace upstream `interface.py`, `methods/flow.py`, `memory/`, `render/` and `scripts/run_locomo.py`. Wrap the new method behind `MemoryMethod.write(units)` and `render(query, allowance, ref_allowance)`. Reuse token counting and the cost ledger.
+- [x] Run both upstream recovery modes on a small sample from conversation 1. Save question IDs, evidence IDs, prompts, predictions, token counts, timings and configuration in a run directory.
 
 **Acceptance** — A replay of cached fixtures reproduces the same selected evidence and token counts for each mode.
 

@@ -4,7 +4,7 @@
 
 EvoFlex-Mem is a graduation research project built on [FlexA-Mem](https://github.com/WujiangXu/Flex-Amem). It investigates whether an agent can track changing facts and recover the right evidence for each question within a 4,000-token prompt budget.
 
-**Status** — Design stage. The engine, experiments and web prototype described below are planned. No performance gains have been established.
+**Status** — Phase 1 baseline replay verified. The adaptive engine, main experiments and web prototype are planned. No performance gains have been established.
 
 ## From FlexA-Mem to EvoFlex-Mem
 
@@ -121,7 +121,7 @@ The planned comparison uses DeepSeek Flash and the upstream token counter and co
 
 ## Repository layout
 
-The Python package scaffold and import smoke test are in place. The tree describes intended module responsibilities. The engine, benchmark scripts and web services are still pending.
+The package scaffold and baseline runner are in place. The tree describes intended module responsibilities. The adaptive engine and web services are still pending.
 
 ```text
 EvoFlex-Mem/
@@ -148,8 +148,36 @@ EvoFlex-Mem/
 └── PLAN_zh.md            # Chinese implementation plan
 ```
 
+## Phase 1 · Reproduce the LoCoMo baseline
+
+Run from the project root with Python 3.12 and the [locked dependencies](requirements-phase1.lock). Place the upstream checkout at `../Flex-Amem` on commit `37ba0ce2b4d14f6746e819b6a2d728ad74c364f2`. The default data path is `../AgenticMemory/data/locomo10.json`. Set `LOCOMO_DATA` to use another path to the [pinned dataset](https://huggingface.co/datasets/KimmoZZZ/locomo/resolve/6e504a8184822c3b2bc1669d8cc8e05a2cfd0cb8/locomo10.json).
+
+The live run makes paid API calls. The commands assume the parent `.env` contains `BASE_URL` and `DEEPSEEK_API_KEY` and overwrite the local `.env` with that file.
+
+```bash
+uv venv --python 3.12
+uv pip sync requirements-phase1.lock
+install -m 600 ../.env .env
+.venv/bin/python scripts/phase1.py
+HF_HUB_OFFLINE=1 .venv/bin/python scripts/phase1.py --replay
+.venv/bin/python scripts/summarize_phase1.py
+```
+
+The [runner](scripts/phase1.py) uses the [DeepSeek Flash configuration](configs/phase1.yaml) with JSON object mode for writing. Both modes share the full memory of `conv-26` and answer the first two questions in each of categories 1–4. The upstream loader excludes adversarial questions (category 5). The 4,000-token budget uses the upstream `o200k_base` counter with a 5% reserve, capping the full input at 3,800 tokens.
+
+With a populated cache, run only the last two commands. Replay rebuilds notes via the [MemoryMethod adapter](src/evoflex_mem/baseline.py) and checks verbatim evidence IDs, prompts, token counts, predictions and judgments for every pair. Local outputs in `artifacts/phase1/` include `summary.md`, per-question `results.json` and the call ledger `ledger.jsonl`. Move the whole run directory aside before an independent live run.
+
+### Initial run
+
+| Recovery | Judge correct | Mean F1 | Annotated turn hit | Mean input tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Unit | 6/8 | 0.466 | 5/8 | 3,586.9 |
+| Piece | 7/8 | 0.636 | 5/8 | 3,781.6 |
+
+A hit requires at least one annotated turn verbatim in the prompt. This can miss other valid evidence. For `conv-26_q1`, the annotation points to D1:12, while Piece retrieved D1:14, which gives the relative date explicitly. Eight development questions verify the pipeline but cannot establish a general performance advantage.
+
 ## Following the project
 
-The [implementation plan](PLAN.md) tracks seven milestones with acceptance criteria. The first is to replay both recovery modes on the same LoCoMo examples and verify evidence IDs and token counts.
+The [implementation plan](PLAN.md) tracks seven milestones with acceptance criteria. The first milestone verified both recovery modes on the same LoCoMo examples with matching evidence IDs and token counts on replay.
 
 To run the original baseline, see the upstream [setup instructions](https://github.com/WujiangXu/Flex-Amem/blob/37ba0ce/docs/setup.md) and [reproduction guide](https://github.com/WujiangXu/Flex-Amem/blob/37ba0ce/docs/reproduce.md).

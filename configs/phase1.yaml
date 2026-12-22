@@ -1,0 +1,6 @@
+api_key_env: [DEEPSEEK_API_KEY]
+max_concurrency: 4
+roles:
+  memory: {model: deepseek-flash, temperature: 0, max_tokens: 4000}
+  reader: {model: deepseek-flash, temperature: 0, max_tokens: 8000}
+  judge_locomo: {model: deepseek-flash, temperature: 0, max_tokens: 1024}
