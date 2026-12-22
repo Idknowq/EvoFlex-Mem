@@ -1,6 +1,6 @@
 # EvoFlex-Mem: Dynamic Memory Lifecycle Management and Query-Adaptive Retrieval for LLM Agents
 
-[中文版](README_zh.md) · [Implementation plan](PLAN.md)
+[中文版](README_zh.md) · [Implementation plan](PLAN.md) · [Research findings (中文)](FINDINGS.md)
 
 EvoFlex-Mem is a graduation research project built on [FlexA-Mem](https://github.com/WujiangXu/Flex-Amem). It investigates whether an agent can track changing facts and recover the right evidence for each question within a 4,000-token prompt budget.
 

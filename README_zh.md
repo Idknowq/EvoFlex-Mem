@@ -2,7 +2,7 @@
 
 **基于 FlexA-Mem 的智能体记忆生命周期管理与自适应检索研究**
 
-[English](README.md) · [实施计划](PLAN_zh.md)
+[English](README.md) · [实施计划](PLAN_zh.md) · [研究发现与已知问题](FINDINGS.md)
 
 本毕业设计基于 [FlexA-Mem](https://github.com/WujiangXu/Flex-Amem)，研究智能体能否在 4,000 Token 的提示词预算内，跟踪事实变化，并根据问题选择合适的检索方式，找回回答所需的证据。
 
