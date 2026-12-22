@@ -121,8 +121,37 @@ $$
 - **记忆引擎**　使用 Python、SQLite WAL 模式、内存向量与 BM25 索引，以倒数排名融合（RRF）合并检索结果。通过统一的 `MemoryConfig` 管理策略和阈值。
 - **Web 原型**　使用 FastAPI 和 React 构建科研助手，支持跨会话对话、记忆图谱编辑、策略热更新和单轮检索追踪。
 
+## 项目目录
+
+目前已建立 Python 包骨架和导入测试。下图标注各模块的预期职责，记忆引擎、实验脚本和 Web 服务尚未实现。
+
+```text
+EvoFlex-Mem/
+├── src/evoflex_mem/      # Python 核心包
+│   ├── memory/           # 笔记、写入门控与生命周期管理
+│   ├── retrieval/        # 查询路由、BM25、向量检索与排名融合
+│   ├── render/           # 时间线摘要与 Token 预算分配
+│   ├── storage/          # SQLite 持久化、索引与缓存失效
+│   ├── llm/              # 模型调用、向量编码与成本统计
+│   ├── config.py         # MemoryConfig 策略与阈值
+│   └── engine.py         # MemoryMethod 适配与写入、渲染入口
+├── configs/              # 实验配置
+├── scripts/              # 基准测试与评估脚本
+├── tests/                # 包导入测试与后续引擎测试
+├── web/                  # 科研助手原型
+│   ├── backend/          # FastAPI 后端
+│   └── frontend/         # React 前端
+├── artifacts/            # 本地实验产物（Git 忽略）
+├── .env                  # 本地 API 配置（Git 忽略）
+├── pyproject.toml        # Python 包与构建配置
+├── README.md             # 英文项目说明
+├── README_zh.md          # 中文项目说明
+├── PLAN.md               # 英文实施计划
+└── PLAN_zh.md            # 中文实施计划
+```
+
 ## 如何查看项目进度
 
 [中文实施计划](PLAN_zh.md) 按七个阶段列出任务与验收条件。首个里程碑是在相同的 LoCoMo 样例上复现两种恢复模式，核对证据编号和 Token 用量。
 
-当前仓库仅包含设计文档。运行原版基线可参考 [FlexA-Mem 安装说明](https://github.com/WujiangXu/Flex-Amem/blob/37ba0ce/docs/setup.md) 和 [复现实验指南](https://github.com/WujiangXu/Flex-Amem/blob/37ba0ce/docs/reproduce.md)。
+运行原版基线可参考 [FlexA-Mem 安装说明](https://github.com/WujiangXu/Flex-Amem/blob/37ba0ce/docs/setup.md) 和 [复现实验指南](https://github.com/WujiangXu/Flex-Amem/blob/37ba0ce/docs/reproduce.md)。

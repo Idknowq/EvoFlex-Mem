@@ -119,8 +119,37 @@ The planned comparison uses DeepSeek Flash and the upstream token counter and co
 - **Engine** — Python, SQLite in WAL mode, in-memory vector and BM25 indexes, and reciprocal rank fusion (RRF). A shared `MemoryConfig` will control policies and thresholds.
 - **Web prototype** — FastAPI and React for a research assistant with cross-session chat, an editable memory graph, live policy controls and per-turn retrieval traces.
 
+## Repository layout
+
+The Python package scaffold and import smoke test are in place. The tree describes intended module responsibilities. The engine, benchmark scripts and web services are still pending.
+
+```text
+EvoFlex-Mem/
+├── src/evoflex_mem/      # Python package
+│   ├── memory/           # Notes, write gating and lifecycle management
+│   ├── retrieval/        # Query routing, BM25, vector search and RRF
+│   ├── render/           # Timeline summaries and token allocation
+│   ├── storage/          # SQLite persistence, indexes and cache invalidation
+│   ├── llm/              # Model clients, embeddings and cost accounting
+│   ├── config.py         # MemoryConfig policies and thresholds
+│   └── engine.py         # MemoryMethod integration and write/render entry points
+├── configs/              # Experiment configurations
+├── scripts/              # Benchmark and evaluation scripts
+├── tests/                # Package smoke test and future engine tests
+├── web/                  # Research assistant prototype
+│   ├── backend/          # FastAPI service
+│   └── frontend/         # React interface
+├── artifacts/            # Local experiment outputs (ignored)
+├── .env                  # Local API settings (ignored)
+├── pyproject.toml        # Python packaging and build settings
+├── README.md             # English overview
+├── README_zh.md          # Chinese overview
+├── PLAN.md               # English implementation plan
+└── PLAN_zh.md            # Chinese implementation plan
+```
+
 ## Following the project
 
 The [implementation plan](PLAN.md) tracks seven milestones with acceptance criteria. The first is to replay both recovery modes on the same LoCoMo examples and verify evidence IDs and token counts.
 
-This repository currently contains design documents only. To run the original baseline, see the upstream [setup instructions](https://github.com/WujiangXu/Flex-Amem/blob/37ba0ce/docs/setup.md) and [reproduction guide](https://github.com/WujiangXu/Flex-Amem/blob/37ba0ce/docs/reproduce.md).
+To run the original baseline, see the upstream [setup instructions](https://github.com/WujiangXu/Flex-Amem/blob/37ba0ce/docs/setup.md) and [reproduction guide](https://github.com/WujiangXu/Flex-Amem/blob/37ba0ce/docs/reproduce.md).

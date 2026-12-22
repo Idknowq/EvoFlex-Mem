@@ -14,3 +14,7 @@ artifacts/
 runs/
 data/
 *.log
+
+build/
+dist/
+*.egg-info/
