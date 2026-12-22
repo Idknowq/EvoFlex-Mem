@@ -44,18 +44,20 @@ Phases 1–4 passed baseline, storage, write-gate, decay and timeline checks. Ph
 
 ## 5. Route questions and combine evidence
 
-- [ ] Start with a rule-based router and a labeled test set. Log the chosen route and reason. Skip retrieval for chatter. Prioritize the timeline for time-sensitive questions, using active notes for current state and relevant outdated notes with evolution edges for history. Exclude archived notes from all default paths.
-- [ ] For precise facts, rank original pieces by BM25. For multi-hop or ambiguous queries, rank notes by metadata-vector similarity, expand one graph hop and rank their pieces by parent rank with local BM25 tie-breaking. Apply visibility rules throughout.
+- [ ] Configure a separate LLM classifier role, initially using DeepSeek Flash. In automatic mode, call it once before retrieval with the query and recent turns online or the question alone offline. Exclude dataset categories, gold answers and annotated evidence.
+- [ ] Validate the JSON fields `intent` and a brief `reason`. Map `chitchat` to skip, `current_state` to the active timeline, `history` to the timeline with relevant outdated versions and evolution edges, `exact_fact` to Piece Recovery and `multi_hop` to Unit + Piece Fusion. Use fusion for unresolved ambiguity. Enforce user isolation and status filters in the engine. Exclude archived notes by default.
+- [ ] On timeout, invalid JSON or an unknown label, fall back to active-only Piece Recovery. Bypass classification when routing is disabled or a mode is forced. Log model, prompt version, predicted intent, reason, executed route and fallback cause. Track routing tokens and latency separately in the ledger and include them in end-to-end totals.
+- [ ] For precise facts, rank original pieces by BM25. For multi-hop or unresolved ambiguous queries, rank notes by metadata-vector similarity, expand one graph hop and rank their pieces by parent rank with local BM25 tie-breaking. Apply visibility rules throughout.
 - [ ] Fuse this piece list with global BM25 by stable piece ID. Use RRF score `sum(1 / (k + rank))` over lists containing the piece, with ranks starting at 1. Tune relevance cutoffs on underlying retrieval scores, since ranks alone cannot detect uniformly poor matches.
 - [ ] Deduplicate overlapping source spans. Use the adapter's allowance once, accounting for fixed prompt, recent window and safety margin. Pack the timeline and eligible evidence, then recount the final prompt. Record selected IDs, scores and token use.
 
-**Acceptance** — Test every route, conflicting versions, duplicate passages, no relevant results and near-full prompts. No stale facts in current-state evidence or prompt overflows.
+**Acceptance** — Measure classification accuracy and fallback rate on labeled queries covering all five intents and ambiguous follow-ups. Test malformed responses, timeouts, forced-mode bypass, conflicting versions, duplicate passages, no relevant results and near-full prompts. No stale facts in current-state evidence or prompt overflows.
 
 ## 6. Evaluate and freeze the engine
 
 - [ ] **Main comparison.** Select 3–5 LoCoMo conversations in advance. Tune only on the first, freeze code and configuration, then evaluate the remainder. Include all adversarial questions and report them separately. Keep question IDs, model settings and scoring rules identical across methods.
 - [ ] Compare full history, piece retrieval (BM25), unit retrieval (vector), A-Mem, FlexA-Mem Unit, FlexA-Mem Piece and EvoFlex-Mem. Use DeepSeek Flash and a 4,000-token budget for bounded methods. Report uncapped full history separately with its actual token use.
-- [ ] **Ablations.** Disable one group at a time — gating and soft updates, decay, then routing and fusion. For the last group use fixed Piece recovery. Rebuild stores for write-policy changes and use isolated snapshots for each run.
+- [ ] **Ablations.** Disable one group at a time — gating and soft updates, decay, then routing and fusion. For the last group use fixed Piece Recovery without a classifier call. Rebuild stores for write-policy changes and use isolated snapshots for each run.
 - [ ] **Stress test.** Script 50 chatter turns plus 5–10 labeled preference or fact changes. Compare against MemoryBank-style Ebbinghaus decay. Plot active memory size over time and report chatter NOOP rate, correct update targets and retention of unchanged facts. Optionally test LongMemEval knowledge updates.
 - [ ] **Quality.** Report F1, BLEU-1, DeepSeek binary judge accuracy and Recall@k on annotated source turns. Freeze the judge prompt and k before testing. Report missing evidence labels, failed calls and per-category sample sizes.
 - [ ] **Cost and latency.** Use ledger token counts and dated pricing assumptions. Measure persistent bytes and index memory separately. Report p50/p95 for offline replay, retrieval, single online writes and end-to-end responses. Match build concurrency and separate serial from parallel runs. Record cache state and hardware.
@@ -66,7 +68,7 @@ Phases 1–4 passed baseline, storage, write-gate, decay and timeline checks. Ph
 
 - [ ] Expose the evaluated engine through FastAPI. Build a React research assistant with user-scoped sessions, streaming chat and cross-session memory. Derive user identity on the server and test isolation on each endpoint.
 - [ ] Add a searchable list and status-colored graph with one-hop views, version chains and manual create, edit and delete actions. Synchronize indexes and timeline caches. Add simulated +7/+30 day controls that trigger decay.
-- [ ] Bind the settings panel to validated configuration. Apply retrieval and maintenance changes immediately and write settings to future writes only. Show route, evidence, retrieval and generation latency, and tokens per turn.
+- [ ] Bind the settings panel to validated configuration. Apply retrieval and maintenance changes immediately and write settings to future writes only. Show predicted intent, executed route, evidence, routing, retrieval and generation latency, and tokens per turn.
 - [ ] Test persistence after restart, editing and deletion, status transitions, policy switches and concurrent access. Benchmark non-LLM endpoints and plot retrieval latency at 100, 1,000 and 10,000 synthetic notes under documented loads.
 
 **Acceptance** — Deliver setup instructions, example configuration without secrets, a repeatable demonstration of the move scenario, test reports and experiment reproduction commands.

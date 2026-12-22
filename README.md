@@ -17,7 +17,7 @@ When a fact changes, the closest semantic match may be out of date. Deleting it 
 | Writing | Create a note for each unit | Decide whether to add, update or skip the unit |
 | Links | Connect similar notes using record and retrieval-field embeddings | Add raw-text embeddings for conflict detection and directed links between versions |
 | Timeline | Merge consecutive records to fit the budget | Filter by status and rebuild affected summaries after changes |
-| Detail recovery | Select Unit or Piece Recovery in advance | Route each question and combine rankings for multi-hop reasoning |
+| Detail recovery | Select Unit or Piece Recovery in advance | Use an LLM to classify each query and combine rankings for multi-hop reasoning |
 | Forgetting | Retain historical notes | Archive low-activity notes using importance, access frequency and elapsed time |
 
 ## Memory architecture
@@ -31,7 +31,7 @@ flowchart TD
     C -->|NOOP| D["Skip write"]
     C -->|ADD / UPDATE| E[("Notes, pieces and edges")]
     E --> F["Refresh indexes and invalidate affected summaries"]
-    Q["Query"] --> R{"Intent router"}
+    Q["Query"] --> R{"LLM intent classifier · DeepSeek Flash"}
     R -->|Skip| P["Assemble prompt"]
     R -->|Retrieve| V["Apply note visibility policy"]
     E --> V
@@ -72,15 +72,19 @@ Each cached timeline summary tracks its source note IDs, versions and visibility
 
 ## Query-adaptive retrieval
 
-The initial **rule-based router** selects a visibility policy and a recovery method for each query. It logs both decisions for evaluation. All retrieval paths are scoped to the current user and exclude archived notes by default.
+Phase 5 will use **DeepSeek Flash** for intent classification. In automatic mode, one LLM call precedes retrieval. Online, the classifier receives the query and recent turns to resolve follow-ups. Offline LoCoMo evaluation supplies only the question text. The model returns a JSON object with an `intent` label and a brief `reason`.
 
-| Route | Selection rule | Retrieval workflow |
+The engine validates the label and executes the corresponding workflow below. All paths are scoped to the current user and exclude archived notes by default. Only historical queries can access relevant outdated versions.
+
+| Intent label | Information need | Retrieval workflow |
 | --- | --- | --- |
-| **Skip** | Social or conversational input with no dependency on stored facts | Bypass timeline construction and long-term retrieval. Retain the recent window. |
-| **Current state** | The answer depends on the latest valid value of a changing fact | Restrict the timeline and supporting pieces to active notes. Check the same filter on graph neighbors and cached summaries. |
-| **History** | The query asks for a previous value, a transition or an ordered sequence | Include relevant outdated versions, follow evolution edges and order the records by time. |
-| **Piece Recovery** | A localized fact can be matched by an entity, identifier or exact term | Rank visible verbatim pieces with BM25 and retain their source turn IDs for evidence tracking. |
-| **Unit + Piece Fusion** | Evidence spans multiple units or the intent is ambiguous | Expand semantic matches by one graph hop, then fuse the resulting piece ranking with global BM25 results. |
+| `chitchat` | Social or conversational input with no dependency on stored facts | Bypass timeline construction and long-term retrieval. Retain the recent window. |
+| `current_state` | The answer depends on the latest valid value of a changing fact | Restrict the timeline and supporting pieces to active notes. Check the same filter on graph neighbors and cached summaries. |
+| `history` | The query asks for a previous value, a transition or an ordered sequence | Include relevant outdated versions, follow evolution edges and order the records by time. |
+| `exact_fact` | A localized fact can be matched by an entity, identifier or exact term | Rank visible verbatim pieces with BM25 and retain their source turn IDs for evidence tracking. |
+| `multi_hop` | Evidence spans multiple units or the intent remains ambiguous | For Unit + Piece Fusion, expand semantic matches by one graph hop, then fuse the resulting piece ranking with global BM25 results. |
+
+**Fallback and cost.** On timeout, invalid JSON or an unknown label, log the failure and use Piece Recovery over active notes. Forced modes bypass classification. In automatic mode, even chatter incurs a classification call. Report routing tokens and latency separately and include them in end-to-end totals. The reader retains its 4,000-token input budget.
 
 ### Ranking and context allocation
 
@@ -110,7 +114,7 @@ The renderer fits the timeline into this allowance by merging older groups of up
 | Ablations | Disable gating and updates, decay, or routing and fusion one group at a time | Change in quality, latency and cost |
 | Memory changes | Mix 50 chatter turns with 5–10 fact or preference changes and compare against MemoryBank-style decay | Chatter rejection, update accuracy, active memory size and retention of unchanged facts |
 
-The planned comparison uses DeepSeek Flash and the upstream token counter and cost ledger. The six baselines are full history, BM25 piece retrieval, vector unit retrieval, A-Mem and both FlexA-Mem recovery modes. Full history is an uncapped reference with actual token use reported separately. The remaining methods share the 4,000-token budget. Cost accounting covers both memory construction and answering. Online writes, retrieval and end-to-end responses each get separate p50 and p95 latency measurements.
+The planned comparison uses DeepSeek Flash and the upstream token counter and cost ledger. The six baselines are full history, BM25 piece retrieval, vector unit retrieval, A-Mem and both FlexA-Mem recovery modes. Full history is an uncapped reference with actual token use reported separately. The remaining methods share the 4,000-token budget. Cost accounting covers memory construction, routing and answering. Online writes, routing, retrieval and end-to-end responses each get separate p50 and p95 latency measurements.
 
 **A failure case to test.** Note-level updates can hide unrelated facts when only one field changes. The stress test will measure recall for unchanged facts within superseded notes.
 
