@@ -58,5 +58,5 @@ class Index:
         scores = Counter()
         for matches in (self.notes.search(query, k), self.nearest(vector, k, raw=True)):
             for rank, (key, _) in enumerate(matches, 1):
-                scores[key] += 1 / (config.rrf_k + rank)
+                scores[key] += 1 / (config.gate_rrf_k + rank)
         return {key: self.raw[key] for key, _ in scores.most_common(k)}

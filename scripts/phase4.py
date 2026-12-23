@@ -33,7 +33,9 @@ def main():
     source = ROOT / "artifacts/phase2/memory.sqlite"
     out = ROOT / "artifacts/phase4"
     user = "conv-26"
-    config = MemoryConfig(half_life_days=365.0, archive_threshold=0.05)
+    # Keep the original conservative cache regression fixture reproducible.
+    config = (MemoryConfig.from_snapshot(out) if (out / "memory-config.json").exists()
+              else MemoryConfig(adaptive_decay=False, half_life_days=365.0, archive_threshold=0.05))
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / "fixture.sqlite"
         start = copy_fixture(source, path, user)

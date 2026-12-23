@@ -35,15 +35,17 @@ Phases 1–5 passed development checks, including DeepSeek Flash intent classifi
 
 - [x] Start with the score below. Use days since last access or creation, a configurable half-life and a simulated clock. Count each note once per answer when its detail is actually shown. Exclude mere candidates and routine timeline inclusion.
 
-`activity = (importance / 5) × (1 + log1p(access_count)) × 2^(-elapsed_days / half_life_days)`
+- [x] Enable `adaptive_decay` by default. Compute `h_i = half_life_days × 2^(importance_sensitivity × (importance − 3))` with sensitivity 0.5. Disabling adaptation or setting sensitivity to zero restores a fixed half-life.
+- [x] Compute `activity = w × (1 + log1p(access_count)) × 2^(-elapsed_days / h_i)`. Use `w = importance / 5` by default and 3/5 when `initial_importance_weighting=False`.
 
-- [x] Archive active notes below threshold without deleting text. Keep outdated notes distinct for history queries. Use conservative decay on LoCoMo and a fixed evaluation clock. Reset mutable access state between independent questions.
+- [x] Archive active notes below threshold without deleting text. Keep outdated notes distinct for history queries. Use a fixed evaluation clock. Archive below 0.1 with a 30-day default base half-life, 90 days for LoCoMo development and the original 365-day/0.05 control for Phase 4. Reset mutable access state between independent questions.
 - [x] Build the default timeline from active records in time order. Merge older groups of up to four under budget pressure. Track source IDs, versions and visibility policy for each cached merge. Invalidate affected ancestors on status changes, edits or deletion and recompute on demand.
 
 **Acceptance** — Advance time by 7 and 30 days. Check score ordering, archive boundaries and equality between incremental and clean timeline builds with fixed model responses.
 
 ## 5. Route questions and combine evidence
 
+- [x] Set cosine and BM25 cutoffs to 0.25 and 1.0, with up to 5 seeds. Configure `gate_rrf_k` and `retrieval_rrf_k` independently, starting at 60 each.
 - [x] Configure a separate LLM classifier role, initially using DeepSeek Flash. In automatic mode, call it once before retrieval with the query and recent turns online or the question alone offline. Exclude dataset categories, gold answers and annotated evidence.
 - [x] Validate the JSON fields `intent` and a brief `reason`. Map `chitchat` to skip, `current_state` to the active timeline, `history` to the timeline with relevant outdated versions and evolution edges, `exact_fact` to Piece Recovery and `multi_hop` to Unit + Piece Fusion. Use fusion for unresolved ambiguity. Enforce user isolation and status filters in the engine. Exclude archived notes by default.
 - [x] On timeout, invalid JSON or an unknown label, fall back to active-only Piece Recovery. Bypass classification when routing is disabled or a mode is forced. Log model, prompt version, predicted intent, reason, executed route and fallback cause. Track routing tokens and latency separately in the ledger and include them in end-to-end totals.
@@ -55,9 +57,15 @@ Phases 1–5 passed development checks, including DeepSeek Flash intent classifi
 
 ## 6. Evaluate and freeze the engine
 
-- [ ] **Main comparison.** Select 3–5 LoCoMo conversations in advance. Tune only on the first, freeze code and configuration, then evaluate the remainder. Include all adversarial questions and report them separately. Keep question IDs, model settings and scoring rules identical across methods.
+- [ ] **Main comparison.** Select 3–5 LoCoMo conversations in advance. Tune only on the first, freeze code and configuration, then evaluate the remainder. Use only categories 1–4. Exclude category 5 (adversarial) before sampling, tuning, routing and scoring for every method and ablation. Count only eligible questions in metric denominators and preserve original IDs. Keep question IDs, model settings and scoring rules identical across methods.
 - [ ] Compare full history, piece retrieval (BM25), unit retrieval (vector), A-Mem, FlexA-Mem Unit, FlexA-Mem Piece and EvoFlex-Mem. Use DeepSeek Flash and a 4,000-token budget for bounded methods. Report uncapped full history separately with its actual token use.
 - [ ] **Ablations.** Disable one group at a time — gating and soft updates, decay, then routing and fusion. For the last group use fixed Piece Recovery without a classifier call. Rebuild stores for write-policy changes and use isolated snapshots for each run.
+- [ ] **Half-life ablation.** Compare five arms on separate copies of the same pre-archival snapshot. A vs C isolates adaptive rates. B vs C isolates initial importance weighting.
+  - A — Fixed decay with `adaptive_decay=False` and initial importance weighting enabled.
+  - B — Adaptive rate only with `initial_importance_weighting=False` and constant initial weight 3/5.
+  - C — Combined weighting with both switches enabled and sensitivity 0.5.
+  - D — No forgetting with `decay=False`. E — MemoryBank-style decay with its parameters recorded.
+- [ ] **Controls and measurements.** All 19 Phase 2 notes have importance 3. Rebuild with importance scoring, report the distribution and add independently labeled cases spanning levels 1–5. Freeze writes, access schedules, routes and budget. Match the base half-life (30 days for stress tests, 90 for LoCoMo) and threshold (0.1) across A–C. At days 0, 15, 30, 60, 90, 180 and 210, measure retention by level, low-value archival rate and active note count. Measure Recall@k, F1 and stale-fact errors on isolated question copies so evaluation cannot refresh access times.
 - [ ] **Stress test.** Script 50 chatter turns plus 5–10 labeled preference or fact changes. Compare against MemoryBank-style Ebbinghaus decay. Plot active memory size over time and report chatter NOOP rate, correct update targets and retention of unchanged facts. Optionally test LongMemEval knowledge updates.
 - [ ] **Quality.** Report F1, BLEU-1, DeepSeek binary judge accuracy and Recall@k on annotated source turns. Freeze the judge prompt and k before testing. Report missing evidence labels, failed calls and per-category sample sizes.
 - [ ] **Cost and latency.** Use ledger token counts and dated pricing assumptions. Measure persistent bytes and index memory separately. Report p50/p95 for offline replay, retrieval, single online writes and end-to-end responses. Match build concurrency and separate serial from parallel runs. Record cache state and hardware.

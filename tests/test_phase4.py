@@ -5,7 +5,7 @@ import unittest
 
 from evoflex_mem.config import MemoryConfig
 from evoflex_mem.engine import MemoryEngine
-from evoflex_mem.memory.lifecycle import DAY, SimulatedClock, activity, session_time
+from evoflex_mem.memory.lifecycle import DAY, SimulatedClock, activity, effective_half_life, session_time
 from evoflex_mem.memory.records import Chunk, Turn, Fields
 
 
@@ -32,12 +32,45 @@ class MaintenanceTests(unittest.TestCase):
                             encode=lambda _: [1, 0], merge=fixed_merge, merge_namespace="fixed-v1",
                             config=MemoryConfig(half_life_days=7, archive_threshold=0.1, **config))
 
+    def test_effective_half_lives(self):
+        cfg = MemoryConfig()
+        for i, expected in enumerate([15, 30 / 2**0.5, 30, 30 * 2**0.5, 60], 1):
+            self.assertAlmostEqual(effective_half_life(i, cfg), expected)
+            note = dict(importance=i, created_at=0, last_access_time=None, access_count=0)
+            self.assertAlmostEqual(activity(note, expected * DAY, cfg), i / 10)
+            for fixed in (MemoryConfig(adaptive_decay=False), MemoryConfig(importance_sensitivity=0)):
+                self.assertEqual(activity(note, 30 * DAY, fixed), i / 10)
+        for invalid in (-1, float("nan"), 1000):
+            with self.assertRaises(ValueError):
+                MemoryConfig(importance_sensitivity=invalid)
+
+    def test_decay_ablation(self):
+        # After six days with a seven-day base, only combined decay archives the weak note.
+        for label, options, expected in [
+            ("fixed", dict(adaptive_decay=False), (True, True)),
+            ("rate", dict(initial_importance_weighting=False), (True, True)),
+            ("combined", {}, (False, True)),
+            ("disabled", dict(decay=False), (True, True)),
+        ]:
+            engine = self.open(label, **options)
+            with self.subTest(label=label):
+                self.clock.now = 0
+                engine.offline("u", [chunk(1), chunk("VIP")])
+                notes = engine.store.notes("u")
+                if label == "rate":
+                    self.assertEqual([activity(n, 0, engine.config) for n in notes], [0.6, 0.6])
+                    self.assertLess(activity(notes[0], DAY, engine.config),
+                                    activity(notes[1], DAY, engine.config))
+                self.clock.advance(6)
+                engine.maintain("u")
+                self.assertEqual(tuple(n["status"] == "active" for n in engine.store.notes("u")), expected)
+
     def test_boundary_and_retention(self):
         weak, strong, old = self.engine.offline("u", [chunk(1), chunk("VIP"), chunk(3)])
         self.store.status("u", old, "outdated", "changed")
-        self.clock.advance(7)
+        self.clock.advance(3.5)
         self.assertEqual(self.engine.maintain("u"), [])
-        self.assertEqual(activity(self.store.notes("u")[0], self.clock(), 7), 0.1)
+        self.assertEqual(activity(self.store.notes("u")[0], self.clock(), self.engine.config), 0.1)
         self.clock.advance(1)
         self.assertEqual(self.engine.maintain("u"), [weak])
         self.assertTrue(self.store.pieces("u", weak))
@@ -56,11 +89,11 @@ class MaintenanceTests(unittest.TestCase):
         self.assertFalse(self.open().store.record_details("u", "a1", [a]))
         self.assertFalse(self.store.record_details("other", "a1", [c]))
         self.store.record_details("u", "a2", [a])
-        scores = [activity(n, self.clock(), 7) for n in self.store.notes("u")]
+        scores = [activity(n, self.clock(), self.engine.config) for n in self.store.notes("u")]
         self.assertGreater(scores[0], scores[1])
         self.assertGreater(scores[1], scores[2])
-        self.clock.advance(23)
-        self.assertEqual(self.clock(), 30 * DAY)
+        self.clock.advance(40)
+        self.assertEqual(self.clock(), 47 * DAY)
         self.assertEqual(self.engine.maintain("u"), [c])
         self.assertEqual(self.store.notes("u")[0]["access_count"], 2)
         self.assertFalse(self.store.record_details("u", "a3", [c]))

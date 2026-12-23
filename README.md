@@ -60,11 +60,14 @@ Each note stores two embeddings with different retrieval roles.
 
 A conflict makes a note **outdated**. Low activity makes it **archived**. The distinction allows historical queries to recover superseded facts without reopening all inactive memory.
 
-The initial decay model combines importance $I$, access count $n$ and elapsed time $\Delta t$ since the last access or creation. The configurable half-life $h$ uses the same time unit as $\Delta t$.
+By default, importance $I_i$ (1–5) sets both the initial weight and the half-life of note $i$. The access count is $n_i$ and $\Delta t_i$ is the number of days since the last access or, for an unread note, creation.
 
 $$
-S_i = \frac{I_i}{5} \left(1 + \ln(1+n_i)\right) 2^{-\Delta t_i/h}
+h_i = h_0 \cdot 2^{\alpha(I_i-3)}, \qquad
+S_i = \frac{I_i}{5} \left(1 + \ln(1+n_i)\right) 2^{-\Delta t_i/h_i}
 $$
+
+With base half-life $h_0=30$ days and sensitivity $\alpha=0.5$ (`importance_sensitivity`), importance levels 1, 3 and 5 yield half-lives of 15, 30 and 60 days. Set `adaptive_decay=False` or sensitivity to zero for fixed decay. Set `initial_importance_weighting=False` to hold the initial weight at 3/5 and isolate the effect of decay speed. Version 1 and 2 snapshots retain fixed decay.
 
 Archive an active note when $S_i$ falls below the configured threshold. Count at most one access per answer, only when the prompt includes detail from that note. Routine timeline inclusion would otherwise keep every visible note active.
 
@@ -108,10 +111,13 @@ The renderer fits the timeline into this allowance by merging older groups of up
 
 ## Evaluation design
 
+All LoCoMo runs use categories 1–4 only. Category 5 (adversarial) is excluded before sampling, tuning, routing and scoring, including all baselines and ablations. This leaves 1,540 of 1,986 questions across ten conversations and 152 of 199 in `conv-26`. These counts describe the eligible pool. The original data and question IDs are unchanged.
+
 | Experiment | Protocol | Main measures |
 | --- | --- | --- |
 | LoCoMo comparison | Select 3–5 conversations, tune on the first, freeze settings and test on the rest | F1, BLEU-1, binary DeepSeek judgments, evidence Recall@k |
 | Ablations | Disable gating and updates, decay, or routing and fusion one group at a time | Change in quality, latency and cost |
+| Half-life ablation | Compare fixed decay, adaptive rate alone, combined weighting, no decay and MemoryBank-style decay | Retention by importance, active note count, evidence recall and answer quality |
 | Memory changes | Mix 50 chatter turns with 5–10 fact or preference changes and compare against MemoryBank-style decay | Chatter rejection, update accuracy, active memory size and retention of unchanged facts |
 
 The planned comparison uses DeepSeek Flash and the upstream token counter and cost ledger. The six baselines are full history, BM25 piece retrieval, vector unit retrieval, A-Mem and both FlexA-Mem recovery modes. Full history is an uncapped reference with actual token use reported separately. The remaining methods share the 4,000-token budget. Cost accounting covers memory construction, routing and answering. Online writes, routing, retrieval and end-to-end responses each get separate p50 and p95 latency measurements.
@@ -220,7 +226,7 @@ The [activity scorer](src/evoflex_mem/memory/lifecycle.py) uses the half-life fo
 
 - **Access accounting** — Pass only note IDs whose details reached the final prompt to `store.record_details(user, answer_id, note_ids)`. Repeated delivery of the same answer counts once. Candidate search and timeline inclusion never increment counters automatically.
 - **Timeline** — `engine.timeline(user, allowance)` shows active notes by default. Set `history=True` to include outdated versions. Chronological groups contain up to four records. Empty slots stabilize group boundaries after removal. Cached summaries track all leaf versions. Supply `merge=flex_merge(llm)` and a distinct `merge_namespace` for the [upstream merge prompt](src/evoflex_mem/render/timeline.py). The offline default takes the first 32 tokens per child for cache testing. Summary quality remains untested.
-- **Evaluation isolation** — `independent_question()` creates a temporary database copy per question. The offline check anchors time at the last session, interprets timezone-free dates as UTC and uses a conservative 365-day half-life with a 0.05 archive threshold.
+- **Evaluation isolation** — `independent_question()` creates a temporary database copy per question. The offline check anchors time at the last session, interprets timezone-free dates as UTC and uses a fixed 365-day half-life with a 0.05 archive threshold.
 
 After the Phase 2 import, run the offline checks.
 
@@ -229,9 +235,13 @@ PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
 .venv/bin/python scripts/phase4.py
 ```
 
+All 19 imported notes have importance 3, so this fixture checks only the midpoint. Phase 6 will test adaptive decay on notes spanning importance levels 1–5.
+
 On `conv-26`, all 19 notes stayed active at days 0, 7 and 30. With a 1,000-token timeline allowance, the cold build merged four groups and the warm build reused all four. Marking one note outdated rebuilt one group and reused three. The result matched a clean rebuild. Separate synthetic tests use a seven-day half-life to exercise archiving and threshold equality. See `artifacts/phase4/summary.json`.
 
 ## Phase 5 · Intent classification and evidence fusion
+
+New runs use a 30-day base half-life and archive notes below 0.1 activity. The [LoCoMo profile](configs/phase5.yaml) extends the base half-life to 90 days to retain early evidence (see F-003 in [FINDINGS.md](FINDINGS.md)). Both use up to 5 semantic seeds, cosine ≥ 0.25 and BM25 ≥ 1.0. Write-time candidate fusion uses `gate_rrf_k=60` and read-time evidence fusion uses `retrieval_rrf_k=60`. Version 1 snapshots retain their original shared value for both fields. Offline sweeps write to `<run_id>/sweep-v3/`.
 
 The [classifier](src/evoflex_mem/retrieval/router.py) uses a dedicated [DeepSeek Flash role](configs/phase5.yaml). Call `engine.retrieve(user, query, session=..., answer_id=...)` to obtain the route, final prompt, selected pieces and scores, timeline sources, evolution edges and token counts. Supplying an answer ID records access only for rendered details. Offline evaluation omits the session and uses the upstream reader template and remaining allowance.
 

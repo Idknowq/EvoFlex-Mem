@@ -33,13 +33,39 @@ class Phase2Test(unittest.TestCase):
         return MemoryEngine(self.path, config=MemoryConfig(window_tokens=5),
                             encode=encode, writer=opts.get("writer", writer))
 
+    def test_legacy_config(self):
+        path = self.path / "memory-config.json"
+        old = json.loads(path.read_text())
+        for key in ("gate_rrf_k", "retrieval_rrf_k", "seed_count"):
+            del old[key]
+        old.update(version=1, rrf_k=42, half_life_days=90.0)
+        path.write_text(json.dumps(old))
+        config = MemoryConfig.from_snapshot(self.path)
+        self.assertEqual((config.gate_rrf_k, config.retrieval_rrf_k), (42, 42))
+        self.assertEqual((config.seed_count, config.half_life_days), (10, 90))
+        self.assertFalse(config.adaptive_decay)
+        config.snapshot(self.path)
+        self.assertEqual(json.loads(path.read_text()), old)
+
+    def test_v2_replays_fixed_decay(self):
+        path = self.path / "memory-config.json"
+        old = json.loads(path.read_text())
+        for key in ("adaptive_decay", "importance_sensitivity", "initial_importance_weighting"):
+            del old[key]
+        old["version"] = 2
+        path.write_text(json.dumps(old))
+        self.assertEqual(MemoryConfig.from_snapshot(self.path),
+                         MemoryConfig(window_tokens=5, adaptive_decay=False))
+        with self.assertRaises(ValueError):
+            MemoryConfig(window_tokens=5).snapshot(self.path)
+
     def test_config(self):
         for invalid in (dict(window_tokens=3800), dict(budget=0), dict(gating=1),
                         dict(candidates=2), dict(mode="fusion", fusion=False), dict(typo=True)):
             with self.assertRaises(ValueError):
                 MemoryConfig(**invalid)
         snap = json.loads((self.path / "memory-config.json").read_text())
-        self.assertEqual(snap["version"], 1)
+        self.assertEqual(snap["version"], 3)
         with self.assertRaises(ValueError):
             MemoryConfig().snapshot(self.path)
         with self.store.connection() as db:

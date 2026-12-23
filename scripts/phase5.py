@@ -13,6 +13,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT.parent / "Flex-Amem/src")]
 os.environ["HF_HUB_OFFLINE"] = "1"
+from evoflex_mem.locomo import evaluation_view
 from evoflex_mem.config import MemoryConfig
 from evoflex_mem.memory.records import Turn
 from evoflex_mem.retrieval.router import Router, deepseek_router
@@ -70,7 +71,7 @@ def locomo(out, router, settings):
     from flexamem.llm.tokens import count_messages
 
     data.DATA = Path(os.getenv("LOCOMO_DATA", ROOT.parent / "AgenticMemory/data/locomo10.json"))
-    conv = data.load()[0]
+    conv = evaluation_view(data.load()[0])
     user = conv["cid"]
     qids = json.loads((ROOT / "artifacts/phase1/results.json").read_text())["manifest"]["questions"]
     config = MemoryConfig(**settings)
@@ -129,6 +130,8 @@ def sweep(directory):
             raise ValueError("Cannot calibrate from failed classifications")
         return json.dumps(dict(intent=route["intent"], reason=route["reason"])), 0, 0
 
+    # Preserve prior sweeps when replaying a run with the new policy.
+    directory = directory / f"sweep-v{MemoryConfig().version}"
     results = []
     for cosine, bm25 in [(0.25, 1.0), (0.25, 3.0), (0.25, 5.0), (0.45, 1.0),
                          (0.35, 3.0), (0.45, 5.0), (0.5, 7.0)]:

@@ -13,6 +13,8 @@ os.environ["HF_HUB_OFFLINE"] = "1"
 from flexamem.bench.locomo import data
 from flexamem.llm import embed, ledger
 from flexamem.memory.store import NoteStore
+from evoflex_mem.config import MemoryConfig
+from evoflex_mem.locomo import evaluation_view
 from evoflex_mem.engine import MemoryEngine
 from evoflex_mem.memory.offline import locomo_chunks
 from evoflex_mem.memory.records import Fields
@@ -41,12 +43,14 @@ def main():
         n = by_raw[chunk.raw]
         return Fields(short=n.short, keywords=n.keywords, tags=n.tags, desc=n.desc)
 
+    config = MemoryConfig.from_snapshot(out) if (out / "memory-config.json").exists() else MemoryConfig()
+
     def engine():
-        return MemoryEngine(out, writer=writer)
+        return MemoryEngine(out, writer=writer, config=config)
 
     first = engine()
     first.offline(cid, units)
-    query = sample["qa"][0]["question"]
+    query = evaluation_view(data.load([cid])[0])["questions"][0]["question"]
     vector = embed.embed_one(query)
     before = [first.store.nearest(cid, vector, raw=raw) for raw in (True, False)]
     keywords = first.store.search(cid, query)

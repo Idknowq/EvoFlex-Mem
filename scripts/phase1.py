@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(UPSTREAM / "src"))
 from flexamem.bench.locomo import data, judge, prompts, reader, runner
 from flexamem.llm import client, embed, ledger
+from evoflex_mem.locomo import CATEGORIES, evaluation_view
 from evoflex_mem.baseline import Baseline
 
 
@@ -50,8 +51,8 @@ def prepare(replay=False):
     client._LLM = Flash(cfg, cache_path=OUT / "llm.sqlite")
     client._LLM.replay = replay
     data.DATA = Path(os.getenv("LOCOMO_DATA", ROOT.parent / "AgenticMemory/data/locomo10.json"))
-    conv = data.load()[0]
-    conv["questions"] = [q for cat in data.CATEGORIES
+    conv = evaluation_view(data.load()[0])
+    conv["questions"] = [q for cat in CATEGORIES
                          for q in [x for x in conv["questions"] if x["category"] == cat][:2]]
     assert conv["cid"] == "conv-26" and len(conv["questions"]) == 8
     print(conv["cid"], [q["qid"] for q in conv["questions"]], flush=True)

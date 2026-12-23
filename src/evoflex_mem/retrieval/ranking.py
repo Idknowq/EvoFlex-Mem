@@ -54,7 +54,7 @@ def rank(index, mode, query, encode, config, edges):
             for note in sorted(parents, key=parents.get, reverse=True):
                 local = dict(BM25(groups[note]).search(query, None))
                 semantic.extend(sorted((k for k, _ in groups[note]), key=lambda k: -local.get(k, 0)))
-            scores = rrf([semantic, lexical] if mode == "fusion" else [semantic], config.rrf_k)
+            scores = rrf([semantic, lexical] if mode == "fusion" else [semantic], config.retrieval_rrf_k)
         scope.update(parents)
         if mode == "history":
             # Traverse each relevant version chain in both directions, retaining edge direction.

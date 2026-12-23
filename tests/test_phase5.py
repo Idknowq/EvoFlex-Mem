@@ -7,6 +7,7 @@ from unittest.mock import Mock
 from evoflex_mem.config import MemoryConfig
 from evoflex_mem.engine import MemoryEngine
 from evoflex_mem.memory.records import Chunk, Turn, Fields
+from evoflex_mem.retrieval.index import Index
 from evoflex_mem.retrieval.ranking import rrf
 from evoflex_mem.retrieval.router import Router
 
@@ -27,6 +28,8 @@ class RetrievalTests(unittest.TestCase):
         self.intent("exact_fact")
 
     def open(self, name="run", **kw):
+        # Single-document BM25 scores are below 1 even for an exact match.
+        kw.setdefault("min_bm25", 0.0)
         return MemoryEngine(self.root / name, encode=encode, router=self.router,
                             writer=lambda chunk: Fields(short=chunk.raw),
                             config=MemoryConfig(min_cosine=0.3, seed_count=1, **kw))
@@ -119,6 +122,28 @@ class RetrievalTests(unittest.TestCase):
         self.assertAlmostEqual(result.hits[0].score, 2/61)
         self.assertNotIn("remote", result.memory)
         self.assertEqual([r["access_count"] for r in self.engine.store.notes("u")], [1, 1, 0, 0])
+
+    def test_separate_rrf_constants(self):
+        index = Mock()
+        index.raw = {key: key for key in "abcdefg"}
+        index.notes.search.return_value = [(key, 1) for key in "abcd"]
+        index.nearest.return_value = [(key, 1) for key in "efgd"]
+        for gate, retrieval, first in [(1, 60, "a"), (60, 1, "d")]:
+            self.engine = self.open(str(gate), gate_rrf_k=gate, retrieval_rrf_k=retrieval)
+            candidates = Index.candidates(index, "apple", [1, 0], self.engine.config)
+            self.assertEqual(next(iter(candidates)), first)
+            self.add("apple")
+            self.intent("multi_hop")
+            result = self.engine.retrieve("u", "apple")
+            self.assertAlmostEqual(result.hits[0].score, 2 / (retrieval + 1))
+
+    def test_default_bm25_cutoff_on_small_corpus(self):
+        self.engine = self.open("cutoff", min_bm25=MemoryConfig().min_bm25)
+        self.add("apple")
+        self.assertFalse(self.engine.retrieve("u", "apple").hits)
+        for word in ("pear", "grape", "plum"):
+            self.add(word)
+        self.assertTrue(self.engine.retrieve("u", "apple").hits)
 
     def test_threshold_and_budget(self):
         self.add("apple")

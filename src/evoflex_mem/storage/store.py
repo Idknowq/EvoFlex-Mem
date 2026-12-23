@@ -323,7 +323,7 @@ class Store:
             now = self.clock()
             rows = db.execute("SELECT id,importance,access_count,last_access_time,created_at "
                               "FROM notes WHERE user=? AND status='active' ORDER BY rowid", (user,))
-            expired = [r["id"] for r in rows if activity(r, now, config.half_life_days) < config.archive_threshold]
+            expired = [r["id"] for r in rows if activity(r, now, config) < config.archive_threshold]
             for note in expired:
                 db.execute("UPDATE notes SET status='archived',version=version+1 WHERE user=? AND id=?",
                            (user, note))

@@ -7,4 +7,12 @@ roles:
 retrieval:
   min_cosine: 0.25
   min_bm25: 1.0
-  half_life_days: 365.0
+  # LoCoMo spans months. See F-003 for the 30/60/90-day replay.
+  half_life_days: 90.0
+  adaptive_decay: true
+  importance_sensitivity: 0.5
+  initial_importance_weighting: true
+  archive_threshold: 0.1
+  seed_count: 5
+  gate_rrf_k: 60
+  retrieval_rrf_k: 60

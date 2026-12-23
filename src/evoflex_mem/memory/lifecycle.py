@@ -3,6 +3,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from math import isfinite, log1p
 
+from evoflex_mem.config import MemoryConfig
+
 DAY = 86400
 
 
@@ -30,9 +32,18 @@ def session_time(stamp):
     raise ValueError(f"Unsupported LoCoMo date: {stamp!r}")
 
 
-def activity(note, now, half_life_days):
+def effective_half_life(importance: int, config: MemoryConfig) -> float:
+    """Scale around importance 3, preserving the base half-life at the midpoint."""
+    if not config.adaptive_decay:
+        return config.half_life_days
+    return config.half_life_days * 2.0 ** (config.importance_sensitivity * (importance - 3))
+
+
+def activity(note, now, config: MemoryConfig):
     reference = note["last_access_time"]
     if reference is None:
         reference = note["created_at"]
     days = max(0, now - reference) / DAY
-    return note["importance"] / 5 * (1 + log1p(note["access_count"])) * 2 ** (-days / half_life_days)
+    half_life_days = effective_half_life(note["importance"], config)
+    initial = note["importance"] / 5 if config.initial_importance_weighting else 3 / 5
+    return initial * (1 + log1p(note["access_count"])) * 2 ** (-days / half_life_days)
