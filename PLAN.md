@@ -2,7 +2,7 @@
 
 [README](README.md) · [中文版](PLAN_zh.md)
 
-Phases 1–5 passed development checks, including DeepSeek Flash intent classification and evidence fusion. Phases 6.1–6.4 cover the first conversation through configuration selection. The held-out benchmark, ablations and Phase 7 remain pending. Build and evaluate the engine before adding the browser interface. React, a research assistant scenario and the initial scoring rule are proposed design choices.
+Phases 1–5 passed development checks, including DeepSeek Flash intent classification and evidence fusion. Phases 6.1–6.4 cover the first conversation through configuration selection. The frozen EvoFlex-Mem run is complete (454/610). Held-out baselines, ablations and Phase 7 remain pending. Build and evaluate the engine before adding the browser interface. React, a research assistant scenario and the initial scoring rule are proposed design choices.
 
 ## 1. Establish a reproducible baseline
 
@@ -61,6 +61,7 @@ Phases 1–5 passed development checks, including DeepSeek Flash intent classifi
 - [x] **6.2 Evaluate end to end.** Exclude 47 adversarial questions and run all 152 eligible questions with DeepSeek Flash under a 4,000-token reader budget. Audit all IDs, prompts and scores. The judge accepted 127 answers and 150 questions had evidence annotations. See the [development results](README.md).
 - [x] **6.3 Pair results and calibrate retrieval offline.** Evaluate original FlexA-Mem Unit and Piece on the same 152 questions. Inspect discordant answers and distinguish missing candidates from prompt omissions. Vary one retrieval setting at a time on the frozen memory and model cache. Compare complete replays only.
 - [x] **6.4 Validate and freeze.** Compare the two prompts at retrieval RRF 60 and 10 plus forced Fusion on a shared snapshot. Audit answers, judgments, latency and cost. Freeze [intent-v2 with RRF 60](configs/phase6_frozen.yaml) for held-out evaluation using judge accuracy first and F1 for ties (128/152).
+- [x] **6.5 Held-out evaluation.** Evaluate frozen EvoFlex-Mem on conv-30, 41, 42 and 43. Audit 109 sessions, 2,341 turns, 610 questions and version links. Report by conversation and category, excluding invalid annotations from evidence metrics.
 - [ ] **Main comparison.** Select 3–5 LoCoMo conversations in advance. Tune only on the first, freeze code and configuration, then evaluate the remainder. Use only categories 1–4. Exclude category 5 (adversarial) before sampling, tuning, routing and scoring for every method and ablation. Count only eligible questions in metric denominators and preserve original IDs. Keep question IDs, model settings and scoring rules identical across methods.
 - [ ] Compare full history, piece retrieval (BM25), unit retrieval (vector), A-Mem, FlexA-Mem Unit, FlexA-Mem Piece and EvoFlex-Mem. Use DeepSeek Flash and a 4,000-token budget for bounded methods. Report uncapped full history separately with its actual token use.
 - [ ] **Ablations.** Disable one group at a time — gating and soft updates, decay, then routing and fusion. For the last group use fixed Piece Recovery without a classifier call. Rebuild stores for write-policy changes and use isolated snapshots for each run.

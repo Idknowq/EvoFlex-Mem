@@ -329,6 +329,20 @@ install -m 600 ../.env .env
 
 The report and paired results `summary.md` and `paired.csv` are under `artifacts/phase6/conv-26/selection/`.
 
+## 6.5 · Held-out evaluation
+
+Only conv-26 was used for tuning. Build separate chronological stores for conv-30, 41, 42 and 43 with frozen intent-v2, retrieval RRF 60 and DeepSeek Flash. Each question reads an isolated snapshot with a 5% reserve inside the 4,000-token reader budget. This run covers EvoFlex-Mem alone.
+
+```bash
+.venv/bin/python scripts/heldout.py --preflight
+.venv/bin/python scripts/heldout.py
+.venv/bin/python scripts/summarize_heldout.py
+```
+
+The second command uses paid APIs. Add `--cid conv-42` to resume a single conversation. The final command audits checkpoints offline and exports `summary.md`, `summary.json` and `questions.csv` under `artifacts/heldout/`. Answer metrics include all 610 questions in categories 1–4. Three questions with invalid evidence IDs retain their original annotations in the manifests.
+
+The judge accepted **454/610 answers (74.43%)**. Mean accuracy with equal conversation weights was 72.61%. F1 was 0.5191 and BLEU-1 was 0.3916. Mean verbatim evidence recall was 66.11% across 607 valid annotations. Peak provider reader input was 3,933 tokens. Held-out baselines are pending.
+
 ## Following the project
 
 The [implementation plan](PLAN.md) tracks seven milestones with acceptance criteria. The first milestone verified both recovery modes on the same LoCoMo examples with matching evidence IDs and token counts on replay.

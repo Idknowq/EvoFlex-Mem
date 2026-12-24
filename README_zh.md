@@ -331,6 +331,20 @@ install -m 600 ../.env .env
 
 报告与逐题对比文件 `summary.md` 和 `paired.csv` 位于 `artifacts/phase6/conv-26/selection/`。
 
+## 6.5 · 留出集评测
+
+仅在 conv-26 调参。对 conv-30、41、42、43 分别按时间顺序构建记忆，使用冻结的 intent-v2、检索 RRF 60 和 DeepSeek Flash。每道题从独立快照读取，4,000 Token 的读入预算预留 5%。本次只运行 EvoFlex-Mem。
+
+```bash
+.venv/bin/python scripts/heldout.py --preflight
+.venv/bin/python scripts/heldout.py
+.venv/bin/python scripts/summarize_heldout.py
+```
+
+第二条命令会调用付费 API，可用 `--cid conv-42` 等参数单独续跑。最后一条命令离线核验并在 `artifacts/heldout/` 导出 `summary.md`、`summary.json` 和 `questions.csv`。回答指标覆盖类别 1～4 共 610 题。3 题的证据编号无效，原始标注保留在清单里。
+
+按题加权判对 **454/610（74.43%）**，四个对话的准确率等权平均为 72.61%。F1 为 0.5191，BLEU-1 为 0.3916。607 道有效标注题的平均原文证据召回率为 66.11%。服务端记录的最大读入长度为 3,933 Token。留出集基线尚未运行。
+
 ## 如何查看项目进度
 
 [中文实施计划](PLAN_zh.md) 按七个阶段列出任务与验收条件。第一阶段已在相同的 LoCoMo 样例上复现两种恢复模式，回放时证据编号和 Token 用量均与首次运行一致。

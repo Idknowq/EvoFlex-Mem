@@ -76,7 +76,7 @@ def setup():
     return engine, conv, chunks
 
 
-def build(engine, conv, chunks):
+def build(engine, conv, chunks, *, out=OUT):
     user = conv["cid"]
     store = engine.store
     completed = store.decisions(user)
@@ -89,7 +89,7 @@ def build(engine, conv, chunks):
                 engine.offline(user, [chunk])
             row = store.decisions(user)[-1]
             assert row["session"] == chunk.session
-            save(OUT / "writes" / f"{i}.json", dict(**row, elapsed_s=perf_counter()-start))
+            save(out / "writes" / f"{i}.json", dict(**row, elapsed_s=perf_counter()-start))
             print(i, chunk.session, row["operation"], flush=True)
     engine.maintain(user)
     notes = store.notes(user)
@@ -104,7 +104,7 @@ def build(engine, conv, chunks):
                    pieces=sum(len(store.pieces(user, n["id"])) for n in notes),
                    similarity=len(store.edges(user, "similarity")),
                    evolution=len(store.edges(user, "evolution")))
-    save(OUT / "build.json", summary)
+    save(out / "build.json", summary)
     print(summary, flush=True)
 
 
@@ -161,7 +161,7 @@ def evaluate(engine, conv, chunks, *, out=OUT):
     answer(questions[0])
     rows = ledger.pmap(answer, questions, workers=client.get_llm().cfg["max_concurrency"])
     assert not any(n["access_count"] for n in engine.store.notes(user))
-    assert len({r["qid"] for r in rows}) == len(rows) == 152
+    assert len({r["qid"] for r in rows}) == len(rows) == len(questions)
     save(out / "results.json", rows)
     print("Scored", len(rows), "correct", sum(r["judge"]["label"] for r in rows))
 

@@ -15,16 +15,18 @@ def load(path):
     return json.loads((OUT / path).read_text())
 
 
-def audit(rows, directory=OUT):
+def audit(rows, directory=OUT, *, conv=None, source=None):
     def read(name):
         return json.loads((directory / name).read_text())
 
-    data.DATA = Path(os.getenv("LOCOMO_DATA", ROOT.parent / "AgenticMemory/data/locomo10.json"))
-    conv = evaluation_view(data.load()[0])
-    source = {t["dia_id"] for key, session in data._raw()[0]["conversation"].items()
-              if key.startswith("session_") and isinstance(session, list) for t in session}
+    if conv is None:
+        data.DATA = Path(os.getenv("LOCOMO_DATA", ROOT.parent / "AgenticMemory/data/locomo10.json"))
+        conv = evaluation_view(data.load()[0])
+        source = {t["dia_id"] for key, session in data._raw()[0]["conversation"].items()
+                  if key.startswith("session_") and isinstance(session, list) for t in session}
+        assert len(rows) == 152
     expected = [q["qid"] for q in conv["questions"]]
-    assert len(rows) == len(set(expected)) == 152
+    assert len(rows) == len(set(expected)) == len(expected)
     assert expected == read("manifest.json")["questions"] == [row["qid"] for row in rows]
     assert read("memory-config.json")["budget"] == 4000
     for q, row in zip(conv["questions"], rows, strict=True):
