@@ -26,7 +26,8 @@ CFG = yaml.safe_load((ROOT / "configs/phase5.yaml").read_text())
 def router_for(out):
     env = dotenv_values(ROOT / ".env")
     client = openai.OpenAI(api_key=env["DEEPSEEK_API_KEY"], base_url=env["BASE_URL"])
-    return deepseek_router(client, CFG["roles"]["router"], ledger.set_ledger(out / "ledger.jsonl"))
+    return deepseek_router(client, CFG["roles"]["router"], ledger.set_ledger(out / "ledger.jsonl"),
+                           version="intent-v1")
 
 
 def labeled(out, router):
@@ -138,7 +139,7 @@ def sweep(directory):
         out = directory / f"sweep-{cosine}-{bm25}"
         ledger.set_ledger(out / "ledger.jsonl")
         settings = dict(CFG["retrieval"], min_cosine=cosine, min_bm25=bm25)
-        rows = locomo(out, Router(replay, "offline"), settings)
+        rows = locomo(out, Router(replay, "offline", version="intent-v1"), settings)
         results.append(dict(cosine=cosine, bm25=bm25,
                             hits=sum(bool(r["recovered"]) for r in rows),
                             recovered=sum(len(r["recovered"]) for r in rows),

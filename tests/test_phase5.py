@@ -47,6 +47,18 @@ class RetrievalTests(unittest.TestCase):
         with self.engine.store.connection(True) as db:
             db.execute("INSERT INTO edges VALUES(?,?,?,?)", ("u", a, b, kind))
 
+    def test_prompt_versions_keep_classifier_inputs_isolated(self):
+        self.assertEqual(self.router.version, "intent-v2")
+        for version in ("intent-v1", "intent-v2"):
+            router = Router(self.call, "test", version=version)
+            route = router.classify(MemoryConfig(), "Which activities?", [])
+            self.assertEqual(route.prompt_version, version)
+            messages = self.call.call_args.args[0]
+            self.assertEqual(json.loads(messages[1]["content"]), {"query": "Which activities?"})
+            self.assertEqual("lists, counts" in messages[0]["content"], version == "intent-v2")
+        with self.assertRaises(KeyError):
+            Router(self.call, "test", version="unknown")
+
     def test_classifier_boundary_and_skip(self):
         self.intent("chitchat")
         self.engine.append("u", "online", Turn("1", "assistant", "recent"))

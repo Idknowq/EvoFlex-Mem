@@ -2,7 +2,7 @@
 
 [README](README.md) · [中文版](PLAN_zh.md)
 
-Phases 1–5 passed development checks, including DeepSeek Flash intent classification and evidence fusion. Phases 6–7 are pending. Build and evaluate the engine before adding the browser interface. React, a research assistant scenario and the initial scoring rule are proposed design choices.
+Phases 1–5 passed development checks, including DeepSeek Flash intent classification and evidence fusion. Phases 6.1–6.4 cover the first conversation through configuration selection. The held-out benchmark, ablations and Phase 7 remain pending. Build and evaluate the engine before adding the browser interface. React, a research assistant scenario and the initial scoring rule are proposed design choices.
 
 ## 1. Establish a reproducible baseline
 
@@ -57,6 +57,10 @@ Phases 1–5 passed development checks, including DeepSeek Flash intent classifi
 
 ## 6. Evaluate and freeze the engine
 
+- [x] **6.1 Rebuild development memory.** Process all 419 turns of `conv-26` chronologically into 19 notes and 419 pieces. Four notes scored importance 3 and fifteen scored 4. All decisions were ADD with no archival or updates.
+- [x] **6.2 Evaluate end to end.** Exclude 47 adversarial questions and run all 152 eligible questions with DeepSeek Flash under a 4,000-token reader budget. Audit all IDs, prompts and scores. The judge accepted 127 answers and 150 questions had evidence annotations. See the [development results](README.md).
+- [x] **6.3 Pair results and calibrate retrieval offline.** Evaluate original FlexA-Mem Unit and Piece on the same 152 questions. Inspect discordant answers and distinguish missing candidates from prompt omissions. Vary one retrieval setting at a time on the frozen memory and model cache. Compare complete replays only.
+- [x] **6.4 Validate and freeze.** Compare the two prompts at retrieval RRF 60 and 10 plus forced Fusion on a shared snapshot. Audit answers, judgments, latency and cost. Freeze [intent-v2 with RRF 60](configs/phase6_frozen.yaml) for held-out evaluation using judge accuracy first and F1 for ties (128/152).
 - [ ] **Main comparison.** Select 3–5 LoCoMo conversations in advance. Tune only on the first, freeze code and configuration, then evaluate the remainder. Use only categories 1–4. Exclude category 5 (adversarial) before sampling, tuning, routing and scoring for every method and ablation. Count only eligible questions in metric denominators and preserve original IDs. Keep question IDs, model settings and scoring rules identical across methods.
 - [ ] Compare full history, piece retrieval (BM25), unit retrieval (vector), A-Mem, FlexA-Mem Unit, FlexA-Mem Piece and EvoFlex-Mem. Use DeepSeek Flash and a 4,000-token budget for bounded methods. Report uncapped full history separately with its actual token use.
 - [ ] **Ablations.** Disable one group at a time — gating and soft updates, decay, then routing and fusion. For the last group use fixed Piece Recovery without a classifier call. Rebuild stores for write-policy changes and use isolated snapshots for each run.
@@ -65,7 +69,7 @@ Phases 1–5 passed development checks, including DeepSeek Flash intent classifi
   - B — Adaptive rate only with `initial_importance_weighting=False` and constant initial weight 3/5.
   - C — Combined weighting with both switches enabled and sensitivity 0.5.
   - D — No forgetting with `decay=False`. E — MemoryBank-style decay with its parameters recorded.
-- [ ] **Controls and measurements.** All 19 Phase 2 notes have importance 3. Rebuild with importance scoring, report the distribution and add independently labeled cases spanning levels 1–5. Freeze writes, access schedules, routes and budget. Match the base half-life (30 days for stress tests, 90 for LoCoMo) and threshold (0.1) across A–C. At days 0, 15, 30, 60, 90, 180 and 210, measure retention by level, low-value archival rate and active note count. Measure Recall@k, F1 and stale-fact errors on isolated question copies so evaluation cannot refresh access times.
+- [ ] **Controls and measurements.** All 19 Phase 2 notes have importance 3. The Phase 6.1 rebuild covers only levels 3–4. Add independently labeled cases spanning levels 1–5. Freeze writes, access schedules, routes and budget. Match the base half-life (30 days for stress tests, 90 for LoCoMo) and threshold (0.1) across A–C. At days 0, 15, 30, 60, 90, 180 and 210, measure retention by level, low-value archival rate and active note count. Measure Recall@k, F1 and stale-fact errors on isolated question copies so evaluation cannot refresh access times.
 - [ ] **Stress test.** Script 50 chatter turns plus 5–10 labeled preference or fact changes. Compare against MemoryBank-style Ebbinghaus decay. Plot active memory size over time and report chatter NOOP rate, correct update targets and retention of unchanged facts. Optionally test LongMemEval knowledge updates.
 - [ ] **Quality.** Report F1, BLEU-1, DeepSeek binary judge accuracy and Recall@k on annotated source turns. Freeze the judge prompt and k before testing. Report missing evidence labels, failed calls and per-category sample sizes.
 - [ ] **Cost and latency.** Use ledger token counts and dated pricing assumptions. Measure persistent bytes and index memory separately. Report p50/p95 for offline replay, retrieval, single online writes and end-to-end responses. Match build concurrency and separate serial from parallel runs. Record cache state and hardware.

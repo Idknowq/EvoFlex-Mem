@@ -84,14 +84,14 @@ def render(store, user, allowance, tokenizer, merge, namespace, *, history=False
     return Timeline(text, len(tokenizer.encode_ordinary(text)), ids, merges, hits)
 
 
-def flex_merge(llm):
+def flex_merge(llm, *, cache=False):
     """Bind the upstream merge prompt to a configured client and its ledger."""
     from flexamem.memory.merge import MAX_WORDS, MERGE_WORDS
     from flexamem.memory.prompts import FLOW_MERGE
 
     def summarize(records):
         prompt = FLOW_MERGE.format(records=records, words=MERGE_WORDS)
-        text = llm.call("memory", prompt, phase="merge", cache=False).strip()
+        text = llm.call("memory", prompt, phase="merge", cache=cache).strip()
         words = text.split()
         return " ".join(words[:MAX_WORDS]) + " …" if len(words) > MAX_WORDS else text
 

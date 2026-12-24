@@ -4,7 +4,7 @@
 
 EvoFlex-Mem is a graduation research project built on [FlexA-Mem](https://github.com/WujiangXu/Flex-Amem). It investigates whether an agent can track changing facts and recover the right evidence for each question within a 4,000-token prompt budget.
 
-**Status** — Baseline replay, storage, ingestion, write gating, soft updates, decay and timeline caching verified. Query-adaptive retrieval passed development checks. Main experiments and the web prototype are pending. No performance gains have been established.
+**Status** — Baseline replay, storage, ingestion, write gating, soft updates, decay and timeline caching verified. Query-adaptive retrieval passed development checks. The first development comparison covers 152 questions across three methods. Held-out comparisons and the web prototype are pending. No performance gains have been established.
 
 ## From FlexA-Mem to EvoFlex-Mem
 
@@ -256,6 +256,78 @@ install -m 600 ../.env .env
 The first run classified all [12 labeled English and Chinese cases](configs/intent_cases.json) correctly across five intents and ambiguous follow-ups, with no fallbacks. Separately, on eight development questions from `conv-26`, six used Piece and two used fusion. Five retrieved at least one annotated turn verbatim. Classification added 1,486 input and 210 output tokens for those eight queries and averaged 0.885 seconds. The largest reader prompt used 3,798 tokens under the 3,800-token cap.
 
 This check restored Phase 1 similarity links and used the deterministic Phase 4 summarizer. It built prompts without generating or judging answers. See [the threshold comparison](FINDINGS.md#f-002--收紧检索阈值可能漏掉排名靠后的证据).
+
+## Phase 6.1–6.2 · First-conversation development evaluation
+
+The [runner](scripts/phase6.py) processes the 419 turns of `conv-26` in original session order. Each offline unit passes through candidate retrieval, DeepSeek Flash write gating, importance scoring, soft updates and adaptive decay. Each question runs against a private database copy at the final session time. Only the question reaches the router. Timeline merges use the upstream prompt and reuse identical model requests within the run. The gold answer is read for scoring after generation.
+
+The following run makes paid API calls. Use `--build-only` to stop after ingestion. Repeating the command resumes local checkpoints. The [offline report](scripts/summarize_phase6.py) audits IDs, prompts, budgets, evidence and scores.
+
+```bash
+install -m 600 ../.env .env
+.venv/bin/python scripts/phase6.py
+.venv/bin/python scripts/summarize_phase6.py
+```
+
+Local outputs under `artifacts/phase6/conv-26/` include `summary.md`, per-question scores in `questions.csv`, retrieval traces in `retrieval/` and usage in `ledger.jsonl`.
+
+**Development results.** DeepSeek Flash judged 127/152 answers correct (83.6%). Mean F1 was 0.535 and mean sentence BLEU-1 was 0.425. Full reader inputs averaged 3,778 tokens and peaked at 3,798 under the upstream counter. The provider maximum was 3,929. Routing, merges and grading are accounted for separately.
+
+| Type | Correct | F1 | At least one evidence hit | Mean evidence recall |
+| --- | ---: | ---: | ---: | ---: |
+| Single-hop | 61/70 | 0.547 | 52/70 | 73.6% |
+| Temporal | 33/37 | 0.684 | 32/37 | 86.5% |
+| Multi-hop | 22/32 | 0.408 | 17/32 | 33.9% |
+| Open-domain | 11/13 | 0.355 | 7/11 | 43.9% |
+| Overall | 127/152 | 0.535 | 108/150 | 66.1% |
+
+Evidence recall averages the fraction of annotated source turns present in rendered pieces per question. Two open-domain questions lacked annotations and still count toward answer scores. All 19 units produced ADD decisions and stayed active. This run cannot establish gains from updates, decay or comparisons with baselines.
+
+## Phase 6.3 · Paired baselines and retrieval calibration
+
+The two FlexA-Mem modes reuse the Phase 1 memory and timeline merge cache. We generated 304 fresh baseline answers and paired them with Phase 6.2 by ID, question, category, gold answer and evidence. All three use DeepSeek Flash, a 4,000-token reader budget and the same reader and judge templates.
+
+| Method | Correct | Accuracy | F1 | BLEU-1 | Mean verbatim recall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| FlexA-Mem Unit | 111/152 | 73.03% | 0.456 | 0.357 | 66.94% |
+| FlexA-Mem Piece | 122/152 | 80.26% | 0.523 | 0.397 | 67.00% |
+| EvoFlex-Mem | 127/152 | 83.55% | 0.535 | 0.425 | 66.11% |
+
+Against Piece, EvoFlex-Mem alone answered 11 questions correctly and Piece alone answered six. EvoFlex-Mem gained four multi-hop answers and lost one temporal answer on net. Verbatim evidence recall was slightly lower. These development results still need held-out validation.
+
+Run after Phase 1 and Phase 6.2. The first command uses paid API calls. Add `--preflight` to check prompts only. The remaining commands run offline. Calibration reuses recorded intents except for forced modes and excludes incomplete replays from ranking.
+
+```bash
+.venv/bin/python scripts/phase63.py
+.venv/bin/python scripts/calibrate_phase6.py
+.venv/bin/python scripts/compare_phase6.py
+```
+
+Find the paired CSV and report in `artifacts/phase6/conv-26/baselines/`.
+
+## Phase 6.4 · Selection and frozen settings
+
+The [frozen profile](configs/phase6_frozen.yaml) uses automatic `intent-v2` routing with both RRF constants at 60. The revised prompt emphasizes lists, counts and comparisons that require multiple facts. New routers use this version by default. Earlier experiments explicitly retain `intent-v1`. The LoCoMo base half-life stays at 90 days and the online default stays at 30.
+
+| Router | Retrieval RRF | Correct | Accuracy | F1 | Mean verbatim recall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original | 60 | 127/152 | 83.55% | 0.5347 | 66.11% |
+| Original | 10 | 123/152 | 80.92% | 0.5352 | 68.50% |
+| Forced Fusion | 60 | 124/152 | 81.58% | 0.5295 | 69.78% |
+| **Revised** | **60** | **128/152** | **84.21%** | 0.5348 | 67.78% |
+| Revised | 10 | 126/152 | 82.89% | 0.5362 | 71.17% |
+
+Selection prioritized judge accuracy with F1 as a tiebreaker. The selected profile fixed two answers and lost one on a single development conversation. Held-out performance remains unknown. All runs used the same write snapshot. Variants sharing a router reused its decisions, and identical model requests reused cached outputs. The local report describes cost and latency estimates.
+
+Run after Phase 6.2. The first Python command makes paid API calls. The second audits saved results offline.
+
+```bash
+install -m 600 ../.env .env
+.venv/bin/python scripts/phase64.py
+.venv/bin/python scripts/summarize_phase64.py
+```
+
+The report and paired results `summary.md` and `paired.csv` are under `artifacts/phase6/conv-26/selection/`.
 
 ## Following the project
 

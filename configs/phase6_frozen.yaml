@@ -1,0 +1,49 @@
+development_id: conv-26
+selected: revised
+router_version: intent-v2
+router_prompt_sha256: 373040b851837fd3f42e22ea03ed9c2a67c4a9b83616fa040c61aa0d2e42c310
+models:
+  api_key_env:
+  - DEEPSEEK_API_KEY
+  max_concurrency: 4
+  roles:
+    memory:
+      model: deepseek-flash
+      temperature: 0
+      max_tokens: 4000
+    reader:
+      model: deepseek-flash
+      temperature: 0
+      max_tokens: 8000
+    judge_locomo:
+      model: deepseek-flash
+      temperature: 0
+      max_tokens: 1024
+router:
+  model: deepseek-flash
+  temperature: 0
+  max_tokens: 512
+  timeout: 20
+memory:
+  version: 3
+  gating: true
+  soft_updates: true
+  decay: true
+  adaptive_decay: true
+  importance_sensitivity: 0.5
+  initial_importance_weighting: true
+  routing: true
+  fusion: true
+  mode: auto
+  candidates: 5
+  half_life_days: 90.0
+  archive_threshold: 0.1
+  min_cosine: 0.25
+  min_bm25: 1.0
+  seed_count: 5
+  link_discount: 0.5
+  timeline_share: 0.3
+  gate_rrf_k: 60
+  retrieval_rrf_k: 60
+  window_tokens: 1000
+  budget: 4000
