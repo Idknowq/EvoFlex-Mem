@@ -4,7 +4,7 @@
 
 EvoFlex-Mem is a graduation research project built on [FlexA-Mem](https://github.com/WujiangXu/Flex-Amem). It investigates whether an agent can track changing facts and recover the right evidence for each question within a 4,000-token prompt budget.
 
-**Status** — Baseline replay, storage, ingestion, write gating, soft updates, decay and timeline caching verified. Query-adaptive retrieval passed development checks. The first development comparison covers 152 questions across three methods. Held-out comparisons and the web prototype are pending. No performance gains have been established.
+**Status** — Baseline replay, storage, ingestion, write gating, soft updates, decay and timeline caching verified. Query-adaptive retrieval passed development checks. The first development comparison covers 152 questions across three methods. Piece led the three methods across 610 held-out questions. Other baselines and the web prototype are pending.
 
 ## From FlexA-Mem to EvoFlex-Mem
 
@@ -293,7 +293,7 @@ The two FlexA-Mem modes reuse the Phase 1 memory and timeline merge cache. We ge
 | FlexA-Mem Piece | 122/152 | 80.26% | 0.523 | 0.397 | 67.00% |
 | EvoFlex-Mem | 127/152 | 83.55% | 0.535 | 0.425 | 66.11% |
 
-Against Piece, EvoFlex-Mem alone answered 11 questions correctly and Piece alone answered six. EvoFlex-Mem gained four multi-hop answers and lost one temporal answer on net. Verbatim evidence recall was slightly lower. These development results still need held-out validation.
+Against Piece, EvoFlex-Mem alone answered 11 questions correctly and Piece alone answered six. EvoFlex-Mem gained four multi-hop answers and lost one temporal answer on net. Verbatim evidence recall was slightly lower. See section 6.5 for the separate held-out results.
 
 Run after Phase 1 and Phase 6.2. The first command uses paid API calls. Add `--preflight` to check prompts only. The remaining commands run offline. Calibration reuses recorded intents except for forced modes and excludes incomplete replays from ranking.
 
@@ -331,7 +331,7 @@ The report and paired results `summary.md` and `paired.csv` are under `artifacts
 
 ## 6.5 · Held-out evaluation
 
-Only conv-26 was used for tuning. Build separate chronological stores for conv-30, 41, 42 and 43 with frozen intent-v2, retrieval RRF 60 and DeepSeek Flash. Each question reads an isolated snapshot with a 5% reserve inside the 4,000-token reader budget. This run covers EvoFlex-Mem alone.
+Only conv-26 was used for tuning. Build separate chronological stores for conv-30, 41, 42 and 43 with frozen intent-v2, retrieval RRF 60 and DeepSeek Flash. Each question reads an isolated snapshot with a 5% reserve inside the 4,000-token reader budget. The first run covers EvoFlex-Mem alone.
 
 ```bash
 .venv/bin/python scripts/heldout.py --preflight
@@ -341,7 +341,23 @@ Only conv-26 was used for tuning. Build separate chronological stores for conv-3
 
 The second command uses paid APIs. Add `--cid conv-42` to resume a single conversation. The final command audits checkpoints offline and exports `summary.md`, `summary.json` and `questions.csv` under `artifacts/heldout/`. Answer metrics include all 610 questions in categories 1–4. Three questions with invalid evidence IDs retain their original annotations in the manifests.
 
-The judge accepted **454/610 answers (74.43%)**. Mean accuracy with equal conversation weights was 72.61%. F1 was 0.5191 and BLEU-1 was 0.3916. Mean verbatim evidence recall was 66.11% across 607 valid annotations. Peak provider reader input was 3,933 tokens. Held-out baselines are pending.
+The judge accepted **454/610 answers (74.43%)**. Mean accuracy with equal conversation weights was 72.61%. F1 was 0.5191 and BLEU-1 was 0.3916. Mean verbatim evidence recall was 66.11% across 607 valid annotations. Peak provider reader input was 3,933 tokens.
+
+### Paired held-out comparison
+
+| Method | Correct | Accuracy | F1 | BLEU-1 | Mean evidence recall |
+|---|---:|---:|---:|---:|---:|
+| FlexA-Mem Unit | 423/610 | 69.34% | 0.4728 | 0.3563 | 59.07% |
+| FlexA-Mem Piece | 482/610 | 79.02% | 0.5482 | 0.4142 | 70.88% |
+| EvoFlex-Mem | 454/610 | 74.43% | 0.5191 | 0.3916 | 66.11% |
+
+Both baselines share one upstream store per conversation. The second command uses paid APIs. The last command replays prompts offline and writes `comparison.md`, `comparison.json` and `paired.csv` under `artifacts/heldout/baselines/`.
+
+```bash
+.venv/bin/python scripts/heldout_baselines.py --preflight
+.venv/bin/python scripts/heldout_baselines.py
+.venv/bin/python scripts/compare_heldout.py
+```
 
 ## Following the project
 

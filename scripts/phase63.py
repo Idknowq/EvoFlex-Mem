@@ -77,15 +77,21 @@ def run(offline):
     cfg, jobs, cap = prepare()
     if offline:
         return
-    ledger.set_ledger(OUT / "ledger.jsonl")
+    score(cfg, jobs, cap, OUT, 152)
+
+
+def score(cfg, jobs, cap, out, expected, limit=None):
+    ledger.set_ledger(out / "ledger.jsonl")
     env = dotenv_values(ROOT / ".env")
     os.environ["DEEPSEEK_API_KEY"] = env["DEEPSEEK_API_KEY"]
-    client._LLM = client.LLM(dict(cfg, base_url=env["BASE_URL"]), cache_path=OUT / "qa.sqlite")
+    client._LLM = client.LLM(dict(cfg, base_url=env["BASE_URL"]), cache_path=out / "qa.sqlite")
+    if limit is not None:
+        client._LLM._sem = limit
 
     def answer(job):
         q, method, history, row = job
         qid = q["qid"]
-        path = OUT / NAMES[method] / f"{qid}.json"
+        path = out / NAMES[method] / f"{qid}.json"
         if path.exists():
             cached = json.loads(path.read_text())
             assert all(cached[k] == v for k, v in row.items() if k != "render_s")
@@ -107,8 +113,8 @@ def run(offline):
     rows = ledger.pmap(answer, jobs, workers=cfg["max_concurrency"])
     for method, name in NAMES.items():
         group = [r for r in rows if r["method"] == method]
-        assert len(group) == 152
-        save(OUT / f"{name}.json", group)
+        assert len(group) == expected
+        save(out / f"{name}.json", group)
         print(name, metrics(group))
 
 
