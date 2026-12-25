@@ -6,12 +6,14 @@ from pathlib import Path
 import sys
 import argparse
 
+from project import locomo_path
+
 import openai
 from dotenv import dotenv_values
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "src"), str(ROOT.parent / "Flex-Amem/src")]
+sys.path.insert(0, str(ROOT / "src"))
 os.environ["HF_HUB_OFFLINE"] = "1"
 from evoflex_mem.locomo import evaluation_view
 from evoflex_mem.config import MemoryConfig
@@ -71,7 +73,7 @@ def locomo(out, router, settings):
     from flexamem.bench.locomo import data, reader, prompts
     from flexamem.llm.tokens import count_messages
 
-    data.DATA = Path(os.getenv("LOCOMO_DATA", ROOT.parent / "AgenticMemory/data/locomo10.json"))
+    data.DATA = locomo_path()
     conv = evaluation_view(data.load()[0])
     user = conv["cid"]
     qids = json.loads((ROOT / "artifacts/phase1/results.json").read_text())["manifest"]["questions"]

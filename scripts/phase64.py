@@ -4,12 +4,13 @@ import json
 import os
 from pathlib import Path
 import sqlite3
-import subprocess
 from tempfile import TemporaryDirectory
+
+from project import locomo_path, verify_source
 
 from dotenv import dotenv_values
 
-from phase6 import (ROOT, OUT, REV, UPSTREAM, MemoryConfig, MemoryEngine, SimulatedClock,
+from phase6 import (ROOT, OUT, MemoryConfig, MemoryEngine, SimulatedClock,
                     client, data, deepseek_router, evaluate, evaluation_view, flex_merge,
                     ledger, locomo_chunks, save, session_time)
 from evoflex_mem.retrieval.router import PROMPTS, Route
@@ -42,10 +43,8 @@ def backup(src, dst):
 
 
 def run(arms):
-    rev = subprocess.check_output(["git", "-C", UPSTREAM, "rev-parse", "HEAD"], text=True).strip()
-    if rev != REV or subprocess.call(["git", "-C", UPSTREAM, "diff", "--quiet", "HEAD", "--", "src"]):
-        raise RuntimeError("Upstream revision mismatch")
-    data.DATA = Path(os.getenv("LOCOMO_DATA", ROOT.parent / "AgenticMemory/data/locomo10.json"))
+    verify_source()
+    data.DATA = locomo_path()
     conv = evaluation_view(data.load()[0])
     chunks = list(locomo_chunks(data._raw()[0]))
     base = MemoryConfig.from_snapshot(OUT)

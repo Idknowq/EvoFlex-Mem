@@ -6,6 +6,8 @@ EvoFlex-Mem is a graduation research project built on [FlexA-Mem](https://github
 
 **Status** — Baseline replay, storage, ingestion, write gating, soft updates, decay and timeline caching verified. Query-adaptive retrieval passed development checks. The first development comparison covers 152 questions across three methods. Piece led the three methods across 610 held-out questions. Other baselines and the web prototype are pending.
 
+[Reproduce from a fresh clone](#reproduce-from-a-fresh-clone)
+
 ## From FlexA-Mem to EvoFlex-Mem
 
 [FlexA-Mem](https://arxiv.org/abs/2610.33274v1) groups a span of history into a **unit**. Each note keeps the original text, a short record, retrieval fields and links to related notes. The records form a chronological timeline. When more detail is needed, Unit Recovery restores a whole unit or an excerpt. Piece Recovery searches shorter verbatim passages.
@@ -143,6 +145,9 @@ EvoFlex-Mem/
 │   ├── llm/              # Model clients, embeddings and cost accounting
 │   ├── config.py         # MemoryConfig policies and thresholds
 │   └── engine.py         # MemoryMethod integration and write/render entry points
+├── src/flexamem/         # Upstream LoCoMo and memory code
+├── third_party/flexamem/ # Licenses, provenance and checksums
+├── data/                 # Local dataset (ignored)
 ├── configs/              # Experiment configurations
 ├── scripts/              # Benchmark and evaluation scripts
 ├── tests/                # Package smoke test and future engine tests
@@ -158,16 +163,29 @@ EvoFlex-Mem/
 └── PLAN_zh.md            # Chinese implementation plan
 ```
 
-## Phase 1 · Reproduce the LoCoMo baseline
+## Reproduce from a fresh clone
 
-Run from the project root with Python 3.12 and the [locked dependencies](requirements-phase1.lock). Place the upstream checkout at `../Flex-Amem` on commit `37ba0ce2b4d14f6746e819b6a2d728ad74c364f2`. The default data path is `../AgenticMemory/data/locomo10.json`. Set `LOCOMO_DATA` to use another path to the [pinned dataset](https://huggingface.co/datasets/KimmoZZZ/locomo/resolve/6e504a8184822c3b2bc1669d8cc8e05a2cfd0cb8/locomo10.json).
-
-The live run makes paid API calls. The commands assume the parent `.env` contains `BASE_URL` and `DEEPSEEK_API_KEY` and overwrite the local `.env` with that file.
+Use Python 3.12 and [uv](https://docs.astral.sh/uv/) on macOS, Linux or WSL. Skip the first two commands if already in the repository root. Setup and preflight require no API key.
 
 ```bash
+git clone https://github.com/Idknowq/EvoFlex-Mem.git
+cd EvoFlex-Mem
 uv venv --python 3.12
-uv pip sync requirements-phase1.lock
-install -m 600 ../.env .env
+uv pip install -e ".[evaluation]" -c requirements-phase1.lock
+.venv/bin/python scripts/setup_data.py
+.venv/bin/python -m unittest discover -s tests
+.venv/bin/python scripts/heldout.py --preflight
+```
+
+The [upstream code](src/flexamem/) is pinned to `37ba0ce` and kept separate from the [EvoFlex implementation](src/evoflex_mem/). See [provenance and licenses](third_party/flexamem/README.md). File checksums work without sibling repositories or Git history.
+
+Initial setup needs internet access. The setup script downloads and verifies LoCoMo at `data/locomo10.json` and caches the pinned MiniLM encoder and o200k_base tokenizer. To reuse a local dataset, pass `--from-file /path/to/locomo10.json` to the setup script or set `LOCOMO_DATA` to the file path. Preflight checks all four held-out conversations without generating answers.
+
+**Paid runs** require a local `.env`. If it does not exist, run `cp .env.example .env` and fill in `BASE_URL` and `DEEPSEEK_API_KEY` for an endpoint supporting `deepseek-flash`. Credentials, data, model weights and run outputs stay local. Follow the phases below in order, or jump directly to 6.5 for the held-out evaluation, running EvoFlex before the baselines. Replay uses caches created by your own live run. Fresh model responses can vary.
+
+## Phase 1 · Reproduce the LoCoMo baseline
+
+```bash
 .venv/bin/python scripts/phase1.py
 HF_HUB_OFFLINE=1 .venv/bin/python scripts/phase1.py --replay
 .venv/bin/python scripts/summarize_phase1.py
@@ -197,7 +215,7 @@ A hit requires at least one annotated turn verbatim in the prompt. This can miss
 Run in the Phase 1 environment with the tokenizer cached. The second command also needs the Phase 1 build, LoCoMo and local MiniLM weights. Neither check needs a paid API call.
 
 ```bash
-PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python -m unittest discover -s tests -v
 .venv/bin/python scripts/phase2.py
 ```
 
@@ -214,7 +232,6 @@ Pass `complete(messages)` to `MemoryEngine` to enable the [write gate](src/evofl
 Run in the Phase 1 environment on macOS or Linux with POSIX file locks. This script makes paid API calls and writes results and a ledger under `artifacts/phase3/<run_id>/`.
 
 ```bash
-install -m 600 ../.env .env
 .venv/bin/python scripts/phase3.py
 ```
 
@@ -231,7 +248,7 @@ The [activity scorer](src/evoflex_mem/memory/lifecycle.py) uses the half-life fo
 After the Phase 2 import, run the offline checks.
 
 ```bash
-PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python -m unittest discover -s tests -v
 .venv/bin/python scripts/phase4.py
 ```
 
@@ -248,7 +265,6 @@ The [classifier](src/evoflex_mem/retrieval/router.py) uses a dedicated [DeepSeek
 Complete Phases 1 and 2 first. The live script calls the paid classifier API. The offline sweep reuses the saved decisions. Replace `<run_id>` with the printed directory name.
 
 ```bash
-install -m 600 ../.env .env
 .venv/bin/python scripts/phase5.py
 .venv/bin/python scripts/phase5.py --sweep "artifacts/phase5/<run_id>"
 ```
@@ -264,7 +280,6 @@ The [runner](scripts/phase6.py) processes the 419 turns of `conv-26` in original
 The following run makes paid API calls. Use `--build-only` to stop after ingestion. Repeating the command resumes local checkpoints. The [offline report](scripts/summarize_phase6.py) audits IDs, prompts, budgets, evidence and scores.
 
 ```bash
-install -m 600 ../.env .env
 .venv/bin/python scripts/phase6.py
 .venv/bin/python scripts/summarize_phase6.py
 ```
@@ -322,7 +337,6 @@ Selection prioritized judge accuracy with F1 as a tiebreaker. The selected profi
 Run after Phase 6.2. The first Python command makes paid API calls. The second audits saved results offline.
 
 ```bash
-install -m 600 ../.env .env
 .venv/bin/python scripts/phase64.py
 .venv/bin/python scripts/summarize_phase64.py
 ```

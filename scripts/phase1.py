@@ -1,24 +1,22 @@
-"""Paired LoCoMo smoke test against an unmodified FlexA-Mem checkout."""
+"""Paired LoCoMo smoke test against the vendored FlexA-Mem snapshot."""
 import argparse
 import json
 import os
 from pathlib import Path
 import re
-import subprocess
 import sys
 from time import perf_counter
+
+from project import locomo_path, REV, verify_source
 
 from dotenv import dotenv_values
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-UPSTREAM = ROOT.parent / "Flex-Amem"
-REV = "37ba0ce2b4d14f6746e819b6a2d728ad74c364f2"
 OUT = ROOT / "artifacts/phase1"
 MODES = ("flow_s30_ld50_noevo_zoom", "flow_s30_ld50_noevo_bm25")
 BUDGET = 4000
 sys.path.insert(0, str(ROOT / "src"))
-sys.path.insert(0, str(UPSTREAM / "src"))
 from flexamem.bench.locomo import data, judge, prompts, reader, runner
 from flexamem.llm import client, embed, ledger
 from evoflex_mem.locomo import CATEGORIES, evaluation_view
@@ -35,9 +33,7 @@ class Flash(client.LLM):
 
 
 def prepare(replay=False):
-    rev = subprocess.check_output(["git", "-C", UPSTREAM, "rev-parse", "HEAD"], text=True).strip()
-    if rev != REV or subprocess.call(["git", "-C", UPSTREAM, "diff", "--quiet", "HEAD", "--", "src"]):
-        raise RuntimeError(f"Expected clean FlexA-Mem revision {REV}")
+    verify_source()
     OUT.mkdir(parents=True, exist_ok=True)
     cfg = yaml.safe_load((ROOT / "configs/phase1.yaml").read_text())
     if replay:
@@ -50,7 +46,7 @@ def prepare(replay=False):
     ledger.set_ledger(OUT / ("replay-ledger.jsonl" if replay else "ledger.jsonl"))
     client._LLM = Flash(cfg, cache_path=OUT / "llm.sqlite")
     client._LLM.replay = replay
-    data.DATA = Path(os.getenv("LOCOMO_DATA", ROOT.parent / "AgenticMemory/data/locomo10.json"))
+    data.DATA = locomo_path()
     conv = evaluation_view(data.load()[0])
     conv["questions"] = [q for cat in CATEGORIES
                          for q in [x for x in conv["questions"] if x["category"] == cat][:2]]

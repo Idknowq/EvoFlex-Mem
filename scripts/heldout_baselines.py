@@ -4,13 +4,14 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 import json
 import multiprocessing
 import os
-import subprocess
 from time import perf_counter
+
+from project import verify_source
 
 import yaml
 from dotenv import dotenv_values
 from heldout import DEST, PROFILE, SPLIT, inputs
-from phase6 import REV, ROOT, UPSTREAM, client, count_messages, data, evidence_ids, ledger, prompts, save
+from phase6 import REV, ROOT, client, count_messages, data, evidence_ids, ledger, prompts, save
 from phase1 import BUDGET, MODES, Flash, FreshRun, evidence, runner
 from phase63 import score
 
@@ -92,8 +93,7 @@ if __name__ == "__main__":
     parser.add_argument("--cid", choices=SPLIT, action="append")
     args = parser.parse_args()
     ids = list(dict.fromkeys(args.cid or SPLIT))
-    assert subprocess.check_output(["git", "-C", UPSTREAM, "rev-parse", "HEAD"], text=True).strip() == REV
-    subprocess.run(["git", "-C", UPSTREAM, "diff", "--quiet", "HEAD", "--", "src"], check=True)
+    verify_source()
     for cid in ids:
         conv, cfg, src = check(cid)
         print(cid, len(src), len(conv["questions"]), flush=True)

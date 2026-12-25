@@ -4,14 +4,14 @@ import json
 import os
 import re
 import sqlite3
-import subprocess
-from pathlib import Path
 from time import perf_counter
+
+from project import locomo_path, verify_source
 
 from dotenv import dotenv_values
 import yaml
 
-from phase6 import OUT as EVO, ROOT, REV, UPSTREAM, count_messages, save
+from phase6 import OUT as EVO, ROOT, count_messages, save
 from phase1 import (OUT as FIRST, Flash, FreshRun, MODES, BUDGET, client, data, ledger,
                     runner, evidence, reader, judge, prompts, evaluation_view)
 from evoflex_mem.evaluation import evidence_ids, metrics
@@ -21,14 +21,12 @@ NAMES = dict(zip(MODES, ("unit", "piece"), strict=True))
 
 
 def prepare():
-    rev = subprocess.check_output(["git", "-C", UPSTREAM, "rev-parse", "HEAD"], text=True).strip()
-    if rev != REV or subprocess.call(["git", "-C", UPSTREAM, "diff", "--quiet", "HEAD", "--", "src"]):
-        raise RuntimeError(f"Expected clean upstream revision {REV}")
+    verify_source()
     OUT.mkdir(parents=True, exist_ok=True)
     cfg = yaml.safe_load((ROOT / "configs/phase1.yaml").read_text())
     original = json.loads((FIRST / "results.json").read_text())
     evo = json.loads((EVO / "manifest.json").read_text())
-    data.DATA = Path(os.getenv("LOCOMO_DATA", ROOT.parent / "AgenticMemory/data/locomo10.json"))
+    data.DATA = locomo_path()
     conv = evaluation_view(data.load()[0])
     qids = [q["qid"] for q in conv["questions"]]
     assert conv["cid"] == "conv-26" and len(set(qids)) == 152 and qids == evo["questions"]

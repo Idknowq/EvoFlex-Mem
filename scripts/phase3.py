@@ -10,7 +10,7 @@ from dotenv import dotenv_values
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "src"), str(ROOT.parent / "Flex-Amem/src")]
+sys.path.insert(0, str(ROOT / "src"))
 os.environ["HF_HUB_OFFLINE"] = "1"
 
 from evoflex_mem.engine import MemoryEngine

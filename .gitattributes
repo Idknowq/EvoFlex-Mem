@@ -1,0 +1,2 @@
+src/flexamem/**/*.py text eol=lf
+configs/phase6_frozen.yaml text eol=lf

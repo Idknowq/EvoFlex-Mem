@@ -6,15 +6,16 @@ import json
 import os
 from pathlib import Path
 import re
-import subprocess
 import sys
 from time import perf_counter
+
+from project import locomo_path, REV, verify_source
 
 from dotenv import dotenv_values
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "src"), str(ROOT.parent / "Flex-Amem/src")]
+sys.path.insert(0, str(ROOT / "src"))
 os.environ["HF_HUB_OFFLINE"] = "1"
 
 from evoflex_mem.config import MemoryConfig
@@ -28,7 +29,6 @@ from evoflex_mem.retrieval.router import deepseek_router
 from flexamem.bench.locomo import data, judge, prompts, reader
 from flexamem.llm import client, ledger
 from flexamem.llm.tokens import count_messages
-from phase1 import REV, UPSTREAM
 from phase3 import JsonWriter
 
 OUT = ROOT / "artifacts/phase6/conv-26"
@@ -42,11 +42,9 @@ def save(path, value):
 
 
 def setup():
-    rev = subprocess.check_output(["git", "-C", UPSTREAM, "rev-parse", "HEAD"], text=True).strip()
-    if rev != REV or subprocess.call(["git", "-C", UPSTREAM, "diff", "--quiet", "HEAD", "--", "src"]):
-        raise RuntimeError(f"Expected clean FlexA-Mem revision {REV}")
+    verify_source()
     OUT.mkdir(parents=True, exist_ok=True)
-    data.DATA = Path(os.getenv("LOCOMO_DATA", ROOT.parent / "AgenticMemory/data/locomo10.json"))
+    data.DATA = locomo_path()
     conv = evaluation_view(data.load()[0])
     chunks = list(locomo_chunks(data._raw()[0]))
     assert conv["cid"] == "conv-26" and len(conv["questions"]) == 152

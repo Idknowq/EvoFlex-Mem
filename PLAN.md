@@ -6,8 +6,8 @@ Phases 1–5 passed development checks, including DeepSeek Flash intent classifi
 
 ## 1. Establish a reproducible baseline
 
-- [x] Pin [FlexA-Mem](https://github.com/WujiangXu/Flex-Amem/tree/37ba0ce) at `37ba0ce`. Keep the upstream checkout unchanged. Create a Python 3.11+ package under `src/evoflex_mem/` with `configs/`, `tests/` and `scripts/`. Lock dependencies and record the full revision.
-- [x] Ignore local secrets, databases and run outputs before using an API. For each API run, copy the base URL and key from the workspace `.env` to the executing project's local `.env`. Keep credentials out of logs, examples and commits.
+- [x] Pin [FlexA-Mem](https://github.com/WujiangXu/Flex-Amem/tree/37ba0ce) at `37ba0ce`. Keep the pinned LoCoMo dependencies in `src/flexamem/` with upstream notices and SHA-256 checks. Create a Python 3.11+ package under `src/evoflex_mem/` with `configs/`, `tests/` and `scripts/`. Lock dependencies and record the full revision.
+- [x] Ignore local secrets, databases and run outputs before using an API. Use the project-local `.env` for API calls. Copy credentials from the workspace when available or configure from `.env.example`. Keep credentials out of logs, examples and commits.
 - [x] Trace upstream `interface.py`, `methods/flow.py`, `memory/`, `render/` and `scripts/run_locomo.py`. Wrap the new method behind `MemoryMethod.write(units)` and `render(query, allowance, ref_allowance)`. Reuse token counting and the cost ledger.
 - [x] Run both upstream recovery modes on a small sample from conversation 1. Save question IDs, evidence IDs, prompts, predictions, token counts, timings and configuration in a run directory.
 

@@ -4,10 +4,12 @@ import os
 from pathlib import Path
 import sys
 
+from project import locomo_path
+
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "src"), str(ROOT.parent / "Flex-Amem/src")]
+sys.path.insert(0, str(ROOT / "src"))
 os.environ["HF_HUB_OFFLINE"] = "1"
 
 from flexamem.bench.locomo import data
@@ -24,7 +26,7 @@ def main():
     phase1 = ROOT / "artifacts/phase1"
     out = ROOT / "artifacts/phase2"
     ledger.set_ledger(out / "ledger.jsonl")
-    data.DATA = Path(os.getenv("LOCOMO_DATA", ROOT.parent / "AgenticMemory/data/locomo10.json"))
+    data.DATA = locomo_path()
     sample = data._raw()[0]
     cid = sample["sample_id"]
     build = json.loads((phase1 / "results.json").read_text())["manifest"]["build_ids"]["flow_noevo"]

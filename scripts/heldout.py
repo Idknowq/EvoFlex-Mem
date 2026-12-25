@@ -4,14 +4,14 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from hashlib import sha256
 import multiprocessing
 import os
-from pathlib import Path
-import subprocess
 from traceback import print_exc
+
+from project import locomo_path, verify_source
 
 import yaml
 from dotenv import dotenv_values
 
-from phase6 import (ROOT, UPSTREAM, REV, JsonWriter, MemoryConfig, MemoryEngine, SimulatedClock,
+from phase6 import (ROOT, REV, JsonWriter, MemoryConfig, MemoryEngine, SimulatedClock,
                     build, client, data, deepseek_router, evaluate, evaluation_view, evidence_ids,
                     flex_merge, ledger, locomo_chunks, save, session_time)
 from evoflex_mem.retrieval.router import PROMPTS
@@ -23,7 +23,7 @@ PROFILE = ROOT / "configs/phase6_frozen.yaml"
 
 
 def inputs(cid):
-    data.DATA = Path(os.getenv("LOCOMO_DATA", ROOT.parent / "AgenticMemory/data/locomo10.json"))
+    data.DATA = locomo_path()
     conv = evaluation_view(data.load([cid])[0])
     raw = next(r for r in data._raw() if r["sample_id"] == cid)
     chunks = list(locomo_chunks(raw))
@@ -96,12 +96,10 @@ def main():
     parser.add_argument("--cid", choices=SPLIT, action="append")
     args = parser.parse_args()
     ids = list(dict.fromkeys(args.cid or SPLIT))
-    pinned = subprocess.check_output(["git", "show", "7c9d01c:configs/phase6_frozen.yaml"], cwd=ROOT)
-    if pinned != PROFILE.read_bytes():
+    pinned = PROFILE.read_bytes()
+    if sha256(pinned).hexdigest() != "d5270f94b1f97571265ebca2f9a932338cf90f8a562b6d3f38d38fc626c76dd4":
         raise ValueError("The frozen configuration has changed")
-    rev = subprocess.check_output(["git", "-C", UPSTREAM, "rev-parse", "HEAD"], text=True).strip()
-    if rev != REV or subprocess.call(["git", "-C", UPSTREAM, "diff", "--quiet", "HEAD", "--", "src"]):
-        raise RuntimeError("Expected pinned, clean FlexA-Mem sources")
+    verify_source()
     for cid in ids:
         conv, chunks, invalid = inputs(cid)
         print(cid, SPLIT[cid], "excluded evidence", list(invalid), flush=True)

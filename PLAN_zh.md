@@ -6,8 +6,8 @@
 
 ## 1. 建立可复现的基线
 
-- [x] 将 [FlexA-Mem](https://github.com/WujiangXu/Flex-Amem/tree/37ba0ce) 固定在 `37ba0ce`，保持上游仓库不变。使用 Python 3.11+，在 `src/evoflex_mem/` 下建立包，配套创建 `configs/`、`tests/` 和 `scripts/`。锁定依赖并记录完整提交号。
-- [x] 调用 API 前，先配置忽略本地密钥、数据库和运行产物。每次需要调用 API 时，将工作区 `.env` 中的接口地址和密钥复制到实际运行项目的 `.env`。日志、示例和提交中不得包含密钥。
+- [x] 将 [FlexA-Mem](https://github.com/WujiangXu/Flex-Amem/tree/37ba0ce) 固定在 `37ba0ce`，在 `src/flexamem/` 内保留原版 LoCoMo 依赖，附上游许可声明和 SHA-256 校验值。使用 Python 3.11+，在 `src/evoflex_mem/` 下建立包，配套创建 `configs/`、`tests/` 和 `scripts/`。锁定依赖并记录完整提交号。
+- [x] 调用 API 前，先配置忽略本地密钥、数据库和运行产物。调用 API 时使用本项目的 `.env`，从已有工作区复制或按 `.env.example` 配置。日志、示例和提交中不得包含密钥。
 - [x] 梳理上游 `interface.py`、`methods/flow.py`、`memory/`、`render/` 和 `scripts/run_locomo.py`。通过 `MemoryMethod.write(units)` 和 `render(query, allowance, ref_allowance)` 接入新方法，复用分词计数与成本账本。
 - [x] 用第一个对话的小样本跑通上游两种恢复模式。按运行批次保存问题编号、证据编号、提示词、预测、Token 数、耗时和配置。
 

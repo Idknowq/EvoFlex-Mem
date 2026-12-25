@@ -8,6 +8,8 @@
 
 **项目状态**　已验证基线回放、存储、输入适配、写入门控、冲突软更新、动态遗忘和时间线缓存。自适应检索已通过开发测试。已完成首个对话的 152 题三组配对开发评测，另在 610 道留出题上完成三组对比，Piece 准确率最高。其余基线与 Web 原型待实施。
 
+[从零复现](#从零复现)
+
 ## 从 FlexA-Mem 到 EvoFlex-Mem
 
 [FlexA-Mem 原论文](https://arxiv.org/abs/2610.33274v1) 将一段历史组织为一个单元（Unit）。每个单元保存原文、摘要、检索字段和关联边。摘要按时间排列，构成时间线。需要细节时，系统可以恢复整个单元或节选，也可以直接检索更短的原文片段（Piece）。
@@ -145,6 +147,9 @@ EvoFlex-Mem/
 │   ├── llm/              # 模型调用、向量编码与成本统计
 │   ├── config.py         # MemoryConfig 策略与阈值
 │   └── engine.py         # MemoryMethod 适配与写入、渲染入口
+├── src/flexamem/         # 原版 LoCoMo 与记忆引擎
+├── third_party/flexamem/ # 许可、来源及文件校验值
+├── data/                 # 本地数据（Git 忽略）
 ├── configs/              # 实验配置
 ├── scripts/              # 基准测试与评估脚本
 ├── tests/                # 包导入测试与后续引擎测试
@@ -160,16 +165,29 @@ EvoFlex-Mem/
 └── PLAN_zh.md            # 中文实施计划
 ```
 
-## Phase 1 · LoCoMo 基线复现
+## 从零复现
 
-在项目根目录运行下列命令。使用 Python 3.12 和 [锁定的依赖](requirements-phase1.lock)。上游仓库应位于相邻目录 `../Flex-Amem`，版本为 `37ba0ce2b4d14f6746e819b6a2d728ad74c364f2`。默认数据路径为 `../AgenticMemory/data/locomo10.json`，也可以用 `LOCOMO_DATA` 指向[同一版本的数据文件](https://huggingface.co/datasets/KimmoZZZ/locomo/resolve/6e504a8184822c3b2bc1669d8cc8e05a2cfd0cb8/locomo10.json)。
-
-首次运行会调用付费 API。下方命令假设上级目录的 `.env` 已配置 `BASE_URL` 和 `DEEPSEEK_API_KEY`，复制时会覆盖项目本地的 `.env`。
+在 macOS、Linux 或 WSL 下使用 Python 3.12 和 [uv](https://docs.astral.sh/uv/)。命令从克隆仓库开始。若已在项目根目录，可跳过前两行。前期检查无需 API 密钥。
 
 ```bash
+git clone https://github.com/Idknowq/EvoFlex-Mem.git
+cd EvoFlex-Mem
 uv venv --python 3.12
-uv pip sync requirements-phase1.lock
-install -m 600 ../.env .env
+uv pip install -e ".[evaluation]" -c requirements-phase1.lock
+.venv/bin/python scripts/setup_data.py
+.venv/bin/python -m unittest discover -s tests
+.venv/bin/python scripts/heldout.py --preflight
+```
+
+[原版代码](src/flexamem/)固定在 `37ba0ce`，[EvoFlex 实现](src/evoflex_mem/)单独维护。[来源与许可](third_party/flexamem/README.md)列出迁移范围。校验使用文件哈希，无需相邻仓库或完整 Git 历史。
+
+首次安装需要联网。准备脚本下载并校验 LoCoMo，保存至 `data/locomo10.json`，同时缓存指定版本的 MiniLM 与 o200k_base。已有数据可使用 `scripts/setup_data.py --from-file /path/to/locomo10.json`，或设置 `LOCOMO_DATA` 指向文件。预检核对四个留出对话，不会生成回答。
+
+**付费步骤**　若尚无本地配置，执行 `cp .env.example .env`，填写支持 `deepseek-flash` 的 `BASE_URL` 和 `DEEPSEEK_API_KEY`。密钥、数据、模型和运行产物不随仓库发布。下文各阶段按顺序执行。只复现留出集时可直接跳至 6.5，先运行 EvoFlex，再运行两组基线。回放依赖本地首次运行的缓存。重新调用模型时结果可能变化。
+
+## Phase 1 · LoCoMo 基线复现
+
+```bash
 .venv/bin/python scripts/phase1.py
 HF_HUB_OFFLINE=1 .venv/bin/python scripts/phase1.py --replay
 .venv/bin/python scripts/summarize_phase1.py
@@ -199,7 +217,7 @@ HF_HUB_OFFLINE=1 .venv/bin/python scripts/phase1.py --replay
 在第一阶段环境中执行下列命令。单元测试需要本地分词表，第二条命令还需要第一阶段的笔记缓存、LoCoMo 和本地 MiniLM 模型，无需调用付费 API。
 
 ```bash
-PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python -m unittest discover -s tests -v
 .venv/bin/python scripts/phase2.py
 ```
 
@@ -216,7 +234,6 @@ PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
 在第一阶段环境中执行以下命令。门控使用 POSIX 文件锁，支持 macOS 和 Linux。脚本会调用付费 API，结果与调用账本保存在 `artifacts/phase3/<run_id>/`。
 
 ```bash
-install -m 600 ../.env .env
 .venv/bin/python scripts/phase3.py
 ```
 
@@ -233,7 +250,7 @@ install -m 600 ../.env .env
 先完成第二阶段的数据导入，再运行以下离线检查。
 
 ```bash
-PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python -m unittest discover -s tests -v
 .venv/bin/python scripts/phase4.py
 ```
 
@@ -250,7 +267,6 @@ PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
 先完成第一、二阶段。在项目根目录运行以下命令。首次运行调用付费分类 API，离线扫描复用该次路由结果。将 `<run_id>` 替换为脚本打印的目录名。
 
 ```bash
-install -m 600 ../.env .env
 .venv/bin/python scripts/phase5.py
 .venv/bin/python scripts/phase5.py --sweep "artifacts/phase5/<run_id>"
 ```
@@ -266,7 +282,6 @@ install -m 600 ../.env .env
 以下命令会产生 API 费用。添加 `--build-only` 可仅构建记忆。重复运行会从本地检查点继续。[汇总脚本](scripts/summarize_phase6.py) 离线核验题号、提示词、预算、证据与评分。
 
 ```bash
-install -m 600 ../.env .env
 .venv/bin/python scripts/phase6.py
 .venv/bin/python scripts/summarize_phase6.py
 ```
@@ -324,7 +339,6 @@ install -m 600 ../.env .env
 完成阶段 6.2 后运行。首条 Python 命令会调用付费 API，汇总命令只读已有评测数据。
 
 ```bash
-install -m 600 ../.env .env
 .venv/bin/python scripts/phase64.py
 .venv/bin/python scripts/summarize_phase64.py
 ```

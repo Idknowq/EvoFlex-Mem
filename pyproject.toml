@@ -10,6 +10,15 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.26", "pydantic>=2.7,<3", "tiktoken>=0.7"]
 
+[project.optional-dependencies]
+evaluation = [
+  "openai==2.33.0", "python-dotenv>=1", "pyyaml>=6", "sentence-transformers>=3",
+  "huggingface-hub>=0.24", "torch>=2.2", "networkx>=3", "scikit-learn>=1.4", "tiktoken==0.13.0",
+]
+
+[tool.setuptools]
+license-files = ["third_party/flexamem/LICENSE", "third_party/flexamem/NOTICE", "third_party/flexamem/licenses/*"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["evoflex_mem", "evoflex_mem.*"]
+include = ["evoflex_mem", "evoflex_mem.*", "flexamem", "flexamem.*"]

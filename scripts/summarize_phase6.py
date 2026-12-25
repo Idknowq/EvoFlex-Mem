@@ -3,11 +3,11 @@ import csv
 import json
 from collections import Counter
 from math import ceil
-import os
-from pathlib import Path
 from statistics import median
 
-from phase6 import OUT, ROOT, REV, data, evaluation_view, evidence_ids, judge, prompts, count_messages
+from project import locomo_path
+
+from phase6 import OUT, REV, data, evaluation_view, evidence_ids, judge, prompts, count_messages
 from evoflex_mem.evaluation import metrics
 
 
@@ -20,7 +20,7 @@ def audit(rows, directory=OUT, *, conv=None, source=None):
         return json.loads((directory / name).read_text())
 
     if conv is None:
-        data.DATA = Path(os.getenv("LOCOMO_DATA", ROOT.parent / "AgenticMemory/data/locomo10.json"))
+        data.DATA = locomo_path()
         conv = evaluation_view(data.load()[0])
         source = {t["dia_id"] for key, session in data._raw()[0]["conversation"].items()
                   if key.startswith("session_") and isinstance(session, list) for t in session}
